@@ -12,12 +12,30 @@ import {
   Ban,
   Check,
   Edit,
+  GitCompareArrows,
+  GitMerge,
   RefreshCw,
   Image,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import * as api from "./api";
+import { MergedVideosTab } from "./MergedVideosTab";
+import { DuplicateReviewsTab } from "./DuplicateReviewsTab";
+import {
+  deleteVideo,
+  deleteVideos,
+  deleteVideoWithSources,
+  deletionScopeSummary,
+  duplicateSourceEntries,
+  planSourceDeletions,
+  type BatchDeletionFailure,
+  type BatchDeletionProgress,
+  type BatchDeletionResult,
+  type SourceDeletionOutcome,
+  type SourceDeletionPlan,
+  type VideoDeletionPreview,
+} from "./videoDeletion";
 import { useToast } from "@/components/ToastContext";
 import { Modal } from "./Modal";
 import { ConfirmModal } from "./ConfirmModal";
@@ -44,6 +62,7 @@ import { FilterAllIcon } from "@/components/icons/FilterAllIcon";
 import { LocalStorageIcon } from "@/components/icons/LocalStorageIcon";
 import { TelegramIcon } from "@/components/icons/TelegramIcon";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
+import { buildVideoSourceNameMap, LOCAL_UPLOAD_SOURCE_ID } from "./videoSourceNames";
 
 const DESKTOP_CURRENT_VIDEOS_PAGE_SIZE = 16;
 const MOBILE_CURRENT_VIDEOS_PAGE_SIZE = 10;
@@ -54,10 +73,45 @@ const VIDEOS_MOBILE_QUERY = "(max-width: 640px)";
 const REGEN_PREVIEW_STATUS = "generating";
 const REGEN_PREVIEW_POLL_INTERVAL_MS = 2000;
 const REGEN_PREVIEW_TRACK_TIMEOUT_MS = 30 * 60 * 1000;
-const LOCAL_UPLOAD_SOURCE_ID = "local-upload";
 
-type VideoViewKey = "current" | "blacklist";
+type VideoViewKey = "current" | "blacklist" | "merged" | "reviews";
 type PageSetter = Dispatch<SetStateAction<number>>;
+type DeletePreviewState = {
+  target: api.AdminVideo;
+  preview: VideoDeletionPreview;
+  scopeChanged: boolean;
+};
+
+type BatchDeleteChoiceState = {
+  ids: string[];
+  plan: SourceDeletionPlan;
+};
+
+type DeleteScopeAction = "current" | "all";
+
+type BatchDeleteProgressState = BatchDeletionProgress & {
+  phase: "planning" | "deleting";
+};
+
+function batchDeletingButtonLabel(progress: BatchDeleteProgressState | null): string {
+  return progress && progress.total > 0
+    ? `删除中 (${progress.completed}/${progress.total})...`
+    : "删除中...";
+}
+
+type BatchDeleteReport = {
+  total: number;
+  deleted: number;
+  failures: Array<BatchDeletionFailure & { label: string }>;
+};
+
+const MAX_VIDEO_AUTHOR_BYTES = 1024;
+
+function sameTagSet(left: readonly string[], right: readonly string[]): boolean {
+  const a = Array.from(new Set(left)).sort();
+  const b = Array.from(new Set(right)).sort();
+  return a.length === b.length && a.every((tag, index) => tag === b[index]);
+}
 
 type RegenPreviewState = {
   expiresAt: number;
@@ -106,7 +160,10 @@ export function VideosPage() {
   const sources = [driveResource, crawlerResource, localResource, telegramResource];
   const sourceCatalogLoaded = sources.some((resource) => resource.ready) || sources.every((resource) => !resource.loading);
   const rawTab = searchParams.get("tab");
-  const activeView: VideoViewKey = rawTab === "blacklist" ? "blacklist" : "current";
+  const activeView: VideoViewKey =
+    rawTab === "blacklist" || rawTab === "merged" || rawTab === "reviews"
+      ? rawTab
+      : "current";
   const activeSourceKey = readAdminVideosSourceKey(searchParams);
   const activeSourceFilter = adminVideosSourceFilter(activeSourceKey);
   const page = readAdminVideosPage(searchParams);
@@ -127,6 +184,18 @@ export function VideosPage() {
         const next = withAdminVideosSourceKey(prev, sourceKey);
         next.delete("tab");
         next.delete("page");
+        return next;
+      },
+      { replace: true }
+    );
+  }
+
+  function openView(view: "merged" | "reviews") {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", view);
+        if (activeView !== view) next.delete("page");
         return next;
       },
       { replace: true }
@@ -160,13 +229,16 @@ export function VideosPage() {
         hasTelegramVideos={hasTelegramVideos}
         sourceCatalogLoaded={sourceCatalogLoaded}
         activeSourceKey={activeSourceKey}
+        activeView={activeView}
         blacklistActive={activeView === "blacklist"}
         onSelectSource={selectSource}
         onOpenBlacklist={openBlacklist}
+        onOpenView={openView}
       />
       {activeView === "current" && (
         <CurrentVideosTab
           drives={drives}
+          crawlers={crawlers}
           sourceDriveId={activeSourceFilter.driveId}
           sourceCrawlerId={activeSourceFilter.crawlerId}
           sourceKind={activeSourceFilter.sourceKind}
@@ -177,6 +249,24 @@ export function VideosPage() {
       {activeView === "blacklist" && (
         <BlacklistTab
           drives={drives}
+          crawlers={crawlers}
+          page={page}
+          setPage={setPage}
+        />
+      )}
+      {activeView === "merged" && (
+        <MergedVideosTab
+          drives={drives}
+          crawlers={crawlers}
+          includeTelegram={telegramEnabled === true || hasTelegramVideos}
+          page={page}
+          setPage={setPage}
+        />
+      )}
+      {activeView === "reviews" && (
+        <DuplicateReviewsTab
+          drives={drives}
+          crawlers={crawlers}
           page={page}
           setPage={setPage}
         />
@@ -192,9 +282,11 @@ function VideoSourceNavigation({
   hasTelegramVideos,
   sourceCatalogLoaded,
   activeSourceKey,
+  activeView,
   blacklistActive,
   onSelectSource,
   onOpenBlacklist,
+  onOpenView,
 }: {
   drives: api.AdminDrive[];
   crawlers: api.AdminCrawler[];
@@ -202,9 +294,11 @@ function VideoSourceNavigation({
   hasTelegramVideos: boolean;
   sourceCatalogLoaded: boolean;
   activeSourceKey: AdminVideosSourceKey;
+  activeView: VideoViewKey;
   blacklistActive: boolean;
   onSelectSource: (sourceKey: AdminVideosSourceKey) => void;
   onOpenBlacklist: () => void;
+  onOpenView: (view: "merged" | "reviews") => void;
 }) {
   const sourceItems: Array<{
     key: AdminVideosSourceKey;
@@ -249,7 +343,7 @@ function VideoSourceNavigation({
     <div className="admin-video-source-nav">
       <div className="admin-video-source-tabs" role="group" aria-label="视频来源筛选">
         {sourceItems.map((source) => {
-          const selected = !blacklistActive && activeSourceKey === source.key;
+          const selected = activeView === "current" && activeSourceKey === source.key;
           return (
             <button
               key={source.key}
@@ -271,15 +365,35 @@ function VideoSourceNavigation({
           );
         })}
       </div>
-      <button
-        type="button"
-        className={`admin-video-source-nav__blacklist${blacklistActive ? " is-active" : ""}`}
-        aria-pressed={blacklistActive}
-        onClick={onOpenBlacklist}
-      >
-        <Ban size={14} aria-hidden="true" />
-        <span>黑名单管理</span>
-      </button>
+      <div className="admin-video-source-nav__views" role="group" aria-label="视频管理视图">
+        <button
+          type="button"
+          className={`admin-video-source-nav__view${activeView === "reviews" ? " is-active" : ""}`}
+          aria-pressed={activeView === "reviews"}
+          onClick={() => onOpenView("reviews")}
+        >
+          <GitCompareArrows size={14} aria-hidden="true" />
+          <span>待复核</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-video-source-nav__view${activeView === "merged" ? " is-active" : ""}`}
+          aria-pressed={activeView === "merged"}
+          onClick={() => onOpenView("merged")}
+        >
+          <GitMerge size={14} aria-hidden="true" />
+          <span>已合并</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-video-source-nav__blacklist${blacklistActive ? " is-active" : ""}`}
+          aria-pressed={blacklistActive}
+          onClick={onOpenBlacklist}
+        >
+          <Ban size={14} aria-hidden="true" />
+          <span>黑名单管理</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -328,6 +442,7 @@ function VideoSourceNavigationIcon({
 
 function CurrentVideosTab({
   drives,
+  crawlers,
   sourceDriveId,
   sourceCrawlerId,
   sourceKind,
@@ -335,6 +450,7 @@ function CurrentVideosTab({
   setPage,
 }: {
   drives: api.AdminDrive[];
+  crawlers: api.AdminCrawler[];
   sourceDriveId: string;
   sourceCrawlerId: string;
   sourceKind: "" | "telegram";
@@ -351,9 +467,17 @@ function CurrentVideosTab({
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [batchDeleteSource, setBatchDeleteSource] = useState(false);
+  const [batchDeleteChoice, setBatchDeleteChoice] = useState<BatchDeleteChoiceState | null>(null);
+  const [batchDeletePendingAction, setBatchDeletePendingAction] = useState<DeleteScopeAction | null>(null);
+  const [batchDeleteProgress, setBatchDeleteProgress] = useState<BatchDeleteProgressState | null>(null);
+  const [batchDeleteReport, setBatchDeleteReport] = useState<BatchDeleteReport | null>(null);
+  // Selections outlive their page, so remember every title seen to name failures.
+  const seenVideoTitles = useRef(new Map<string, string>());
   const [deleteTarget, setDeleteTarget] = useState<api.AdminVideo | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deletingAction, setDeletingAction] = useState<DeleteScopeAction | null>(null);
   const [deleteSource, setDeleteSource] = useState(false);
+  const [deletePreview, setDeletePreview] = useState<DeletePreviewState | null>(null);
   const [regenPreviewById, setRegenPreviewById] = useState<Record<string, RegenPreviewState>>({});
   const pageSize = useVideosPageSize(
     DESKTOP_CURRENT_VIDEOS_PAGE_SIZE,
@@ -415,10 +539,10 @@ function CurrentVideosTab({
     });
   }, [list, trackedRegenCount, videos.ready]);
 
-  const driveNameMap = new Map(drives.map((d) => [d.id, d.name || d.id]));
-  driveNameMap.set(LOCAL_UPLOAD_SOURCE_ID, "本地存储");
+  const driveNameMap = buildVideoSourceNameMap(drives, crawlers);
 
   const listItems = visibleResult?.data.items ?? [];
+  for (const video of listItems) seenVideoTitles.current.set(video.id, video.title);
   const editingVideo = editing ? (listItems.find((v) => v.id === editing.id) ?? editing) : null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const listQueryPending = loading;
@@ -474,23 +598,50 @@ function CurrentVideosTab({
     return !!regenPreviewById[v.id] || v.previewStatus === REGEN_PREVIEW_STATUS;
   }
 
+  function finishSingleVideoDelete(target: api.AdminVideo, deletedSource: boolean) {
+    setDeleteTarget(null);
+    setDeleteSource(false);
+    setDeletePreview(null);
+    setSelectedIds((ids) => {
+      const next = new Set(ids);
+      next.delete(target.id);
+      return next;
+    });
+    show(deletedSource ? "已删除视频，并清理源文件" : "已删除视频", "success");
+    void videos.invalidate();
+    if (videos.ready && listItems.length === 1 && page > 1) {
+      setPage((p) => Math.max(1, p - 1));
+    }
+  }
+
+  function applySourceDeletionOutcome(target: api.AdminVideo, outcome: SourceDeletionOutcome) {
+    switch (outcome.status) {
+      case "deleted":
+        finishSingleVideoDelete(target, outcome.deletedSource);
+        return;
+      case "choose":
+        setDeleteTarget(null);
+        setDeletePreview({ target, preview: outcome.preview, scopeChanged: outcome.scopeChanged });
+        return;
+      case "scope-changed":
+        // One file remains: fall back to the plain confirmation with sources still checked.
+        setDeletePreview(null);
+        setDeleteSource(true);
+        setDeleteTarget(target);
+        show("源文件范围已变化，请重新确认删除", "info");
+    }
+  }
+
   async function confirmDeleteVideo() {
     if (!deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
     try {
-      const result = await api.deleteVideo(target.id, { deleteSource });
-      setDeleteTarget(null);
-      setDeleteSource(false);
-      setSelectedIds((ids) => {
-        const next = new Set(ids);
-        next.delete(target.id);
-        return next;
-      });
-      show(result.deletedSource ? "已删除视频，并清理源文件" : "已删除视频", "success");
-      void videos.invalidate();
-      if (videos.ready && listItems.length === 1 && page > 1) {
-        setPage((p) => Math.max(1, p - 1));
+      if (deleteSource) {
+        applySourceDeletionOutcome(target, await deleteVideoWithSources(target.id));
+      } else {
+        const result = await deleteVideo(target.id, { deleteSource: false });
+        finishSingleVideoDelete(target, result.deletedSource);
       }
     } catch (e) {
       show(e instanceof Error ? e.message : "删除失败", "error");
@@ -499,45 +650,109 @@ function CurrentVideosTab({
     }
   }
 
+  async function confirmDeleteVideoWithChoice(includeDuplicates: boolean) {
+    if (!deletePreview) return;
+    const { target, preview } = deletePreview;
+    setDeleting(true);
+    setDeletingAction(includeDuplicates ? "all" : "current");
+    try {
+      applySourceDeletionOutcome(
+        target,
+        await deleteVideoWithSources(target.id, { preview, includeDuplicates })
+      );
+    } catch (e) {
+      show(e instanceof Error ? e.message : "删除失败", "error");
+    } finally {
+      setDeleting(false);
+      setDeletingAction(null);
+    }
+  }
+
+  function videoLabel(id: string, plan?: SourceDeletionPlan) {
+    return (
+      seenVideoTitles.current.get(id) ||
+      plan?.previews.get(id)?.sources[0]?.fileName ||
+      id
+    );
+  }
+
+  function finishBatchDelete(ids: string[], result: BatchDeletionResult, plan?: SourceDeletionPlan) {
+    const { deleted, deletedSources, failures } = result;
+    if (failures.length === 0) {
+      const extra = deletedSources > 0 ? `，其中 ${deletedSources} 个清理了源文件` : "";
+      show(`批量删除完成，成功 ${deleted.size} 个${extra}`, "success");
+    } else {
+      setBatchDeleteReport({
+        total: ids.length,
+        deleted: deleted.size,
+        failures: failures.map((failure) => ({ ...failure, label: videoLabel(failure.id, plan) })),
+      });
+    }
+    // Failed videos stay selected so they can be retried after the cause is fixed.
+    setSelectedIds(new Set(failures.map((failure) => failure.id)));
+    setBatchDeleteOpen(false);
+    setBatchDeleteSource(false);
+    setBatchDeleteChoice(null);
+    const currentPageEmptied =
+      videos.ready && listItems.length > 0 && listItems.every((video) => deleted.has(video.id));
+    void videos.invalidate();
+    if (currentPageEmptied && page > 1) {
+      setPage((p) => Math.max(1, p - 1));
+    }
+  }
+
   async function confirmBatchDelete() {
     const ids = [...selectedIds];
     if (ids.length === 0) return;
     setBatchDeleting(true);
     try {
-      let success = 0;
-      let deletedSources = 0;
-      const deletedIds = new Set<string>();
-      for (const id of ids) {
-        try {
-          const result = await api.deleteVideo(id, { deleteSource: batchDeleteSource });
-          success++;
-          deletedIds.add(id);
-          if (result.deletedSource) deletedSources++;
-        } catch {
-          // Keep deleting the rest of the selected videos; report aggregate failure below.
-        }
-      }
-      const failed = ids.length - success;
-      if (failed === 0) {
-        const extra = deletedSources > 0 ? `，其中 ${deletedSources} 个清理了源文件` : "";
-        show(`批量删除完成，成功 ${success} 个${extra}`, "success");
-      } else {
-        show(
-          `批量删除完成，成功 ${success} / ${ids.length} 个，失败 ${failed} 个`,
-          success > 0 ? "info" : "error"
+      if (!batchDeleteSource) {
+        finishBatchDelete(
+          ids,
+          await deleteVideos(ids, { deleteSource: false }, (progress) =>
+            setBatchDeleteProgress({ phase: "deleting", ...progress })
+          )
         );
+        return;
       }
-      setSelectedIds(new Set());
-      setBatchDeleteOpen(false);
-      setBatchDeleteSource(false);
-      const currentPageEmptied =
-        videos.ready && listItems.length > 0 && listItems.every((video) => deletedIds.has(video.id));
-      void videos.invalidate();
-      if (currentPageEmptied && page > 1) {
-        setPage((p) => Math.max(1, p - 1));
+      const plan = await planSourceDeletions(ids, (progress) =>
+        setBatchDeleteProgress({ phase: "planning", ...progress })
+      );
+      if (duplicateSourceEntries(plan).length > 0) {
+        setBatchDeleteOpen(false);
+        setBatchDeleteChoice({ ids, plan });
+        return;
       }
+      finishBatchDelete(
+        ids,
+        await deleteVideos(ids, { deleteSource: true, plan }, (progress) =>
+          setBatchDeleteProgress({ phase: "deleting", ...progress })
+        ),
+        plan
+      );
     } finally {
       setBatchDeleting(false);
+      setBatchDeleteProgress(null);
+    }
+  }
+
+  async function confirmBatchDeleteWithChoice(includeDuplicates: boolean) {
+    if (!batchDeleteChoice) return;
+    const { ids, plan } = batchDeleteChoice;
+    setBatchDeleting(true);
+    setBatchDeletePendingAction(includeDuplicates ? "all" : "current");
+    try {
+      finishBatchDelete(
+        ids,
+        await deleteVideos(ids, { deleteSource: true, plan, includeDuplicates }, (progress) =>
+          setBatchDeleteProgress({ phase: "deleting", ...progress })
+        ),
+        plan
+      );
+    } finally {
+      setBatchDeleting(false);
+      setBatchDeletePendingAction(null);
+      setBatchDeleteProgress(null);
     }
   }
 
@@ -779,7 +994,203 @@ function CurrentVideosTab({
         onConfirm={confirmBatchDelete}
       >
         <DeleteSourceOption checked={batchDeleteSource} disabled={batchDeleting} onChange={setBatchDeleteSource} />
+        {batchDeleteProgress && (
+          <p className="admin-delete-preview__progress" role="status" aria-live="polite">
+            {batchDeleteProgress.phase === "planning"
+              ? `正在检查源文件范围 (${batchDeleteProgress.completed}/${batchDeleteProgress.total})...`
+              : `正在删除 (${batchDeleteProgress.completed}/${batchDeleteProgress.total})...`}
+          </p>
+        )}
       </ConfirmModal>
+      <Modal
+        open={deletePreview !== null}
+        title="确认删除源文件范围"
+        className="admin-modal--delete-confirm admin-modal--video-delete-preview"
+        onClose={() => {
+          if (!deleting) setDeletePreview(null);
+        }}
+        footer={
+          <>
+            <button
+              type="button"
+              className="admin-btn"
+              disabled={deleting}
+              onClick={() => setDeletePreview(null)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="admin-btn"
+              disabled={deleting}
+              onClick={() => void confirmDeleteVideoWithChoice(false)}
+            >
+              {deletingAction === "current" ? "删除中..." : "仅删除当前文件"}
+            </button>
+            <button
+              type="button"
+              className="admin-btn is-danger"
+              disabled={deleting}
+              onClick={() => void confirmDeleteVideoWithChoice(true)}
+            >
+              {deletingAction === "all" ? "删除中..." : "删除全部重复文件"}
+            </button>
+          </>
+        }
+      >
+        {deletePreview && (
+          <div className="admin-delete-preview">
+            <p className="admin-delete-preview__summary">
+              {deletionScopeSummary(deletePreview.target.title, deletePreview.preview)}
+            </p>
+            {deletePreview.scopeChanged && (
+              <p className="admin-delete-preview__notice" role="status">
+                文件列表刚刚发生变化，请核对后重新选择。
+              </p>
+            )}
+            <DeletionSourceList preview={deletePreview.preview} driveNames={driveNameMap} />
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={batchDeleteChoice !== null}
+        title="批量删除包含重复源文件"
+        className="admin-modal--delete-confirm admin-modal--video-delete-preview"
+        onClose={() => {
+          if (!batchDeleting) setBatchDeleteChoice(null);
+        }}
+        footer={
+          <>
+            <button
+              type="button"
+              className="admin-btn"
+              disabled={batchDeleting}
+              onClick={() => setBatchDeleteChoice(null)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="admin-btn"
+              disabled={batchDeleting}
+              onClick={() => void confirmBatchDeleteWithChoice(false)}
+            >
+              {batchDeletePendingAction === "current"
+                ? batchDeletingButtonLabel(batchDeleteProgress)
+                : "仅删除选中文件"}
+            </button>
+            <button
+              type="button"
+              className="admin-btn is-danger"
+              disabled={batchDeleting}
+              onClick={() => void confirmBatchDeleteWithChoice(true)}
+            >
+              {batchDeletePendingAction === "all"
+                ? batchDeletingButtonLabel(batchDeleteProgress)
+                : "删除全部重复文件"}
+            </button>
+          </>
+        }
+      >
+        {batchDeleteChoice && (
+          <BatchDeletionScope
+            choice={batchDeleteChoice}
+            driveNames={driveNameMap}
+            videoLabel={(id) => videoLabel(id, batchDeleteChoice.plan)}
+          />
+        )}
+      </Modal>
+      <Modal
+        open={batchDeleteReport !== null}
+        title="部分视频未删除"
+        className="admin-modal--delete-confirm admin-modal--video-delete-preview"
+        onClose={() => setBatchDeleteReport(null)}
+        footer={
+          <button type="button" className="admin-btn" onClick={() => setBatchDeleteReport(null)}>
+            知道了
+          </button>
+        }
+      >
+        {batchDeleteReport && (
+          <div className="admin-delete-preview">
+            <p className="admin-delete-preview__summary">
+              已删除 {batchDeleteReport.deleted} / {batchDeleteReport.total} 个视频。以下 {batchDeleteReport.failures.length} 个未删除，已保持选中，处理后可直接重试。
+            </p>
+            <ul className="admin-delete-preview__list">
+              {batchDeleteReport.failures.map((failure) => (
+                <li key={failure.id} className="admin-delete-preview__item">
+                  <span className="admin-delete-preview__name" title={failure.label}>
+                    {failure.label}
+                  </span>
+                  <span className="admin-delete-preview__reason">{failure.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function DeletionSourceList({
+  preview,
+  driveNames,
+}: {
+  preview: VideoDeletionPreview;
+  driveNames: ReadonlyMap<string, string>;
+}) {
+  return (
+    <ul className="admin-delete-preview__list">
+      {preview.sources.map((source, index) => (
+        <li key={`${source.driveId}:${source.fileId}`} className="admin-delete-preview__item">
+          <span className="admin-delete-preview__name" title={source.fileName}>
+            {source.fileName || source.fileId}
+          </span>
+          <span className="admin-delete-preview__meta">
+            <span>{driveNames.get(source.driveId) ?? source.driveId}</span>
+            {index === 0 && <span className="admin-delete-preview__badge">当前文件</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BatchDeletionScope({
+  choice,
+  driveNames,
+  videoLabel,
+}: {
+  choice: BatchDeleteChoiceState;
+  driveNames: ReadonlyMap<string, string>;
+  videoLabel: (id: string) => string;
+}) {
+  const { ids, plan } = choice;
+  const duplicates = duplicateSourceEntries(plan);
+  const fileCount = duplicates.reduce((sum, [, preview]) => sum + preview.sources.length, 0);
+  const singleCount = ids.length - duplicates.length - plan.unreadable.size;
+  return (
+    <div className="admin-delete-preview">
+      <p className="admin-delete-preview__summary">
+        已选中 {ids.length} 个视频，其中 {duplicates.length} 个有多个源文件（共 {fileCount} 个文件，见下方）。「仅删除选中文件」只删每个视频的当前文件；「删除全部重复文件」会删除下列全部文件并继续拦截同内容入库。
+        {singleCount > 0 && `其余 ${singleCount} 个视频只有一个源文件，照常删除。`}
+      </p>
+      {plan.unreadable.size > 0 && (
+        <p className="admin-delete-preview__notice" role="status">
+          {plan.unreadable.size} 个视频无法读取源文件范围，本次会跳过，不会删除。
+        </p>
+      )}
+      <div className="admin-delete-preview__groups">
+        {duplicates.map(([id, preview]) => (
+          <section key={id} className="admin-delete-preview__group">
+            <h3 className="admin-delete-preview__group-title" title={videoLabel(id)}>
+              {videoLabel(id)}
+            </h3>
+            <DeletionSourceList preview={preview} driveNames={driveNames} />
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -788,10 +1199,12 @@ function CurrentVideosTab({
 
 function BlacklistTab({
   drives,
+  crawlers,
   page,
   setPage,
 }: {
   drives: api.AdminDrive[];
+  crawlers: api.AdminCrawler[];
   page: number;
   setPage: PageSetter;
 }) {
@@ -848,8 +1261,7 @@ function BlacklistTab({
     setSelectedIds(new Set());
   }, [searchKeyword]);
 
-  const driveNameMap = new Map(drives.map((d) => [d.id, d.name || d.id]));
-  driveNameMap.set(LOCAL_UPLOAD_SOURCE_ID, "本地存储");
+  const driveNameMap = buildVideoSourceNameMap(drives, crawlers);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const listQueryPending = loading;
   const listQuerySettled = blacklist.ready && !blacklist.refreshing && !blacklist.failure;
@@ -862,6 +1274,7 @@ function BlacklistTab({
   const hasActiveSearch = searchKeyword.trim().length > 0;
   const hasBlacklistActions = list.length > 0;
   const selectableItems = list.filter(canDeleteBlacklistSource);
+  const pendingSourceDeletes = sourceDeleteStatus?.pending ?? selectableItems.length;
   const allPageSelected =
     selectableItems.length > 0 && selectableItems.every((video) => selectedIds.has(video.id));
 
@@ -878,11 +1291,13 @@ function BlacklistTab({
         return next;
       });
       show(
-        target.restorePolicy === "direct"
-          ? "已取消拉黑，视频已恢复到媒体库"
-          : target.restorePolicy === "crawler"
-            ? "已取消拉黑，将在下次爬虫任务时生效"
-            : "已取消拉黑，将在下次手动或定时扫盘时生效",
+        target.sourceDeleted
+          ? "已移出黑名单，解除同内容拦截"
+          : target.restorePolicy === "direct"
+            ? "已取消拉黑，视频已恢复到媒体库"
+            : target.restorePolicy === "crawler"
+              ? "已取消拉黑，将在下次爬虫任务时生效"
+              : "已取消拉黑，将在下次手动或定时扫盘时生效",
         "success"
       );
       void blacklist.invalidate();
@@ -998,7 +1413,7 @@ function BlacklistTab({
             <button
               type="button"
               className="admin-btn admin-videos-filter__batch admin-videos-filter__search-action admin-blacklist-source-delete__button"
-              disabled={sourceDeleteStatus?.running || (sourceDeleteStatus?.pending ?? total) <= 0}
+              disabled={sourceDeleteStatus?.running || pendingSourceDeletes <= 0}
               onClick={() => setSourceDeleteOpen(true)}
             >
               <Trash2 size={15} aria-hidden="true" />
@@ -1098,7 +1513,11 @@ function BlacklistTab({
                   <td data-label="文件名">
                     <div className="admin-blacklist-filecell">
                       <span className="admin-blacklist-filename" title={v.fileName || undefined}>{v.fileName || <span className="admin-text-faint">（无文件名）</span>}</span>
-                      {v.reason === "duplicate" && <span className="admin-blacklist-reason-pill">重复</span>}
+                      {v.sourceDeleted ? (
+                        <span className="admin-blacklist-reason-pill">源文件已删</span>
+                      ) : v.reason === "blacklisted_content" ? (
+                        <span className="admin-blacklist-reason-pill">同内容拦截</span>
+                      ) : null}
                     </div>
                   </td>
                   <td data-label="来源" className="admin-mono-cell admin-blacklist-source-cell">
@@ -1116,16 +1535,6 @@ function BlacklistTab({
                         >
                           取消拉黑
                         </button>
-                      ) : v.reason === "duplicate" ? (
-                        v.canonicalVideoId && v.canonicalTitle ? (
-                          <Link
-                            className="admin-btn"
-                            to={`/video/${encodeURIComponent(v.canonicalVideoId)}`}
-                            title={v.canonicalTitle}
-                          >
-                            查看保留视频
-                          </Link>
-                        ) : null
                       ) : (
                         <span className="admin-blacklist-unavailable">
                           不可恢复
@@ -1162,7 +1571,7 @@ function BlacklistTab({
       <ConfirmModal
         open={sourceDeleteOpen}
         title="删除全部黑名单源文件"
-        message={`确定删除全部待处理的黑名单源文件吗？当前共 ${sourceDeleteStatus?.pending ?? total} 个。`}
+        message={`确定删除全部待处理的黑名单源文件吗？当前共 ${pendingSourceDeletes} 个。`}
         confirmText="确认"
         danger
         hideIcon
@@ -1206,7 +1615,9 @@ function BlacklistTab({
         title="取消拉黑"
         message={
           removeTarget
-            ? `确定取消拉黑「${removeTarget.fileName || removeTarget.id}」吗？`
+            ? removeTarget.sourceDeleted
+              ? `确定将「${removeTarget.fileName || removeTarget.id}」移出黑名单吗？源文件已删除，移出后仅解除同内容拦截。`
+              : `确定取消拉黑「${removeTarget.fileName || removeTarget.id}」吗？`
             : ""
         }
         confirmText="确认"
@@ -1357,7 +1768,7 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 function VideoCardGridLoadingState() {
   return (
     <div
-      className="admin-video-card-grid admin-video-card-grid--skeleton"
+      className="admin-video-card-grid admin-video-card-grid--skeleton admin-skeleton-deferred"
       role="status"
       aria-label="视频加载中"
       aria-busy="true"
@@ -1601,17 +2012,26 @@ function EditVideoModal({
   onSaved: () => void;
 }) {
   const idPrefix = useId();
+  const [author, setAuthor] = useState(video.author ?? "");
   const [selectedTags, setSelectedTags] = useState(video.tags ?? []);
   const [saving, setSaving] = useState(false);
   const [regeningPreview, setRegeningPreview] = useState(false);
   const { show } = useToast();
 
   async function handleSave() {
+    const trimmedAuthor = author.trim();
+    if (new TextEncoder().encode(trimmedAuthor).length > MAX_VIDEO_AUTHOR_BYTES) {
+      show("作者名称过长", "error");
+      return;
+    }
+    const authorChanged = trimmedAuthor !== (video.author ?? "").trim();
+    const tagsChanged = !sameTagSet(selectedTags, video.tags ?? []);
+    const payload: api.UpdateVideoInput = {};
+    if (authorChanged) payload.author = trimmedAuthor;
+    if (tagsChanged) payload.tags = selectedTags;
     setSaving(true);
     try {
-      await api.updateVideo(video.id, {
-        tags: selectedTags,
-      });
+      await api.updateVideo(video.id, payload);
       show("已保存", "success");
       onSaved();
     } catch (e) {
@@ -1670,7 +2090,13 @@ function EditVideoModal({
             </div>
             <div className="admin-form__row">
               <label htmlFor={`${idPrefix}-video-author`}>作者</label>
-              <input id={`${idPrefix}-video-author`} value={video.author ?? ""} readOnly aria-readonly="true" />
+              <input
+                id={`${idPrefix}-video-author`}
+                value={author}
+                placeholder="可留空"
+                disabled={saving}
+                onChange={(e) => setAuthor(e.target.value)}
+              />
             </div>
           </div>
         </section>

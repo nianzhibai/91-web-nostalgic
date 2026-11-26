@@ -5,7 +5,6 @@ import {
 } from "react";
 import {
   CheckCircle2,
-  ChevronDown,
   Link2,
   LoaderCircle,
   Play,
@@ -17,6 +16,7 @@ import { editorFormChanged, editorFormFromCrawler, editorFormWithImportedScript,
 import { Modal } from "./Modal";
 import { ConfirmModal } from "./ConfirmModal";
 import { useToast } from "@/components/ToastContext";
+import { Select } from "@/components/Select";
 import { CrawlerUploadTargetField } from "./drive/CrawlerUploadTargetField";
 import { SpiderIcon } from "./icons/SpiderIcon";
 import { ScriptFileIcon } from "./icons/ScriptFileIcon";
@@ -809,26 +809,19 @@ function CrawlerEditorModal({
               <div className="admin-crawler-params__main">
                 <div className="admin-form__row">
                   <label htmlFor="crawler-feed">抓取栏目</label>
-                  <div className="admin-form-select-wrap">
-                    <select
-                      id="crawler-feed"
-                      className="admin-form-select"
-                      value={form.selectedFeedId}
-                      disabled={busy || !form.scriptPath || form.feeds.length === 0}
-                      aria-invalid={!!feedError}
-                      aria-describedby={feedError ? "crawler-feed-error" : undefined}
-                      onChange={(e) => {
-                        set("selectedFeedId", e.target.value);
-                        setTestResult(null);
-                      }}
-                    >
-                      {!selectedFeed && <option value={form.selectedFeedId} disabled>
-                        {!form.scriptPath ? "导入脚本后选择" : form.selectedFeedId ? `原栏目 ${form.selectedFeedId} 已不可用` : "请选择栏目"}
-                      </option>}
-                      {form.feeds.map(feed => <option key={feed.id} value={feed.id}>{feed.label}</option>)}
-                    </select>
-                    <ChevronDown size={15} className="admin-form-select__icon" aria-hidden="true" />
-                  </div>
+                  <Select
+                    id="crawler-feed"
+                    value={form.selectedFeedId}
+                    disabled={busy || !form.scriptPath || form.feeds.length === 0}
+                    aria-invalid={!!feedError}
+                    aria-describedby={feedError ? "crawler-feed-error" : undefined}
+                    placeholder={!form.scriptPath ? "导入脚本后选择" : form.selectedFeedId ? `原栏目 ${form.selectedFeedId} 已不可用` : "请选择栏目"}
+                    options={form.feeds.map(feed => ({ value: feed.id, label: feed.label }))}
+                    onValueChange={(feedId) => {
+                      set("selectedFeedId", feedId);
+                      setTestResult(null);
+                    }}
+                  />
                 </div>
                 <div className="admin-form__row">
                   <label htmlFor="crawler-target">每次新增视频数</label>

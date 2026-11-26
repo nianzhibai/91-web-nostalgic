@@ -86,6 +86,8 @@
   --z-nav: 50;
   --z-overlay: 100;
   --z-modal: 200;
+  /* Popups opened from inside a modal, such as select menus. */
+  --z-popover: 250;
   --z-toast: 300;
 }
 

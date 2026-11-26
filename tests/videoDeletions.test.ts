@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  deleteVideo,
   fetchVideoDetail,
   fetchVideoRecommendations,
   prefetchVideoDetail,
   consumePrefetchedVideoDetail,
 } from "../src/data/videos.ts";
+import { deleteVideo } from "../src/admin/videoDeletion.ts";
 import {
   filterDeletedCollection,
   filterDeletedVideos,

@@ -20,9 +20,7 @@ export type SettingsDraft = TelegramDraft & {
   nightlyDisabled: boolean;
   nightlyStartTime: string;
   nightlyTimezone: string;
-  previewConcurrency: number;
-  thumbnailConcurrency: number;
-  fingerprintConcurrency: number;
+  generationConcurrency: number;
 };
 
 export type VisualField = keyof SettingsDraft;
@@ -34,9 +32,7 @@ export const DEFAULT_DRAFT: SettingsDraft = {
   nightlyDisabled: false,
   nightlyStartTime: "01:00",
   nightlyTimezone: "Asia/Shanghai",
-  previewConcurrency: 1,
-  thumbnailConcurrency: 1,
-  fingerprintConcurrency: 1,
+  generationConcurrency: 1,
 };
 
 export const MIN_GENERATION_CONCURRENCY = 1;
@@ -172,14 +168,8 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     throw new Error("generation.use_gpu 必须是布尔值");
   }
   const useGPU = configuredGPU ?? DEFAULT_DRAFT.useGPU;
-  const thumbnailConcurrency = generationConcurrency(
-    "thumbnail_concurrency", DEFAULT_DRAFT.thumbnailConcurrency
-  );
-  const previewConcurrency = generationConcurrency(
-    "preview_concurrency", DEFAULT_DRAFT.previewConcurrency
-  );
-  const fingerprintConcurrency = generationConcurrency(
-    "fingerprint_concurrency", DEFAULT_DRAFT.fingerprintConcurrency
+  const concurrency = generationConcurrency(
+    "concurrency", DEFAULT_DRAFT.generationConcurrency
   );
 
   return {
@@ -189,9 +179,7 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     nightlyDisabled,
     nightlyStartTime,
     nightlyTimezone,
-    previewConcurrency,
-    thumbnailConcurrency,
-    fingerprintConcurrency,
+    generationConcurrency: concurrency,
   };
 }
 
@@ -531,9 +519,7 @@ const SECTION_FIELDS = [
   ["nightlyDisabled", "nightly", "disabled"],
   ["nightlyStartTime", "nightly", "start_time"],
   ["nightlyTimezone", "nightly", "timezone"],
-  ["thumbnailConcurrency", "generation", "thumbnail_concurrency"],
-  ["previewConcurrency", "generation", "preview_concurrency"],
-  ["fingerprintConcurrency", "generation", "fingerprint_concurrency"],
+  ["generationConcurrency", "generation", "concurrency"],
 ] as const;
 
 export function applyVisualFields(
@@ -579,14 +565,8 @@ export function changedVisualFields(saved: SettingsDraft, draft: SettingsDraft) 
   if (saved.nightlyTimezone !== draft.nightlyTimezone) {
     fields.add("nightlyTimezone");
   }
-  if (saved.previewConcurrency !== draft.previewConcurrency) {
-    fields.add("previewConcurrency");
-  }
-  if (saved.thumbnailConcurrency !== draft.thumbnailConcurrency) {
-    fields.add("thumbnailConcurrency");
-  }
-  if (saved.fingerprintConcurrency !== draft.fingerprintConcurrency) {
-    fields.add("fingerprintConcurrency");
+  if (saved.generationConcurrency !== draft.generationConcurrency) {
+    fields.add("generationConcurrency");
   }
   for (const field of TELEGRAM_FIELDS) {
     if (saved[field] !== draft[field]) fields.add(field);

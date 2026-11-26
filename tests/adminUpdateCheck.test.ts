@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
 const layoutSource = readFileSync(new URL("../src/admin/AdminLayout.tsx", import.meta.url), "utf8");
 const globalActionsSource = readFileSync(
@@ -9,8 +10,7 @@ const globalActionsSource = readFileSync(
 );
 const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 // Wire shapes live in the generated contract; the admin module aliases them.
-const apiSource = readFileSync(new URL("../node_modules/@91/client/src/admin.ts", import.meta.url), "utf8") +
-  readFileSync(new URL("../node_modules/@91/client/src/contract.ts", import.meta.url), "utf8");
+const apiSource = readAdminSDKSource();
 const adminCss = readFileSync(new URL("../src/styles/admin.css", import.meta.url), "utf8");
 
 test("home, theme, update, and logout are layout-level global actions", () => {

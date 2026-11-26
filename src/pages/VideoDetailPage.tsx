@@ -23,7 +23,6 @@ import { RecommendedRail } from "@/components/RecommendedRail";
 import {
   consumePrefetchedVideoDetail,
   consumePrefetchedVideoRecommendations,
-  deleteVideo,
   fetchTags,
   fetchVideoCollectionSummary,
   fetchVideoDetail,
@@ -33,6 +32,15 @@ import {
   recordView,
   updateVideoTags,
 } from "@/data/videos";
+import * as adminApi from "@/admin/api";
+import {
+  deleteVideo,
+  deleteVideoWithSources,
+  deletionScopeSummary,
+  type SourceDeletionOutcome,
+  type VideoDeletionPreview,
+} from "@/admin/videoDeletion";
+import { buildVideoSourceNameMap } from "@/admin/videoSourceNames";
 import { useAuth } from "@/admin/AuthContext";
 import { AdminEmptyVisual } from "@/admin/AdminEmptyVisual";
 import { useDocumentScrollLock } from "@/lib/useDocumentScrollLock";
@@ -190,7 +198,15 @@ function VideoDetailContent({ id }: { id?: string }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteSource, setDeleteSource] = useState(false);
   const [deleteSaving, setDeleteSaving] = useState(false);
+  const [deleteSavingAction, setDeleteSavingAction] = useState<"current" | "all" | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [deletePreview, setDeletePreview] = useState<{
+    preview: VideoDeletionPreview;
+    scopeChanged: boolean;
+  } | null>(null);
+  const [deleteDriveNames, setDeleteDriveNames] = useState<Map<string, string>>(
+    () => buildVideoSourceNameMap([])
+  );
   const reactionCountsRef = useRef<
     (VideoReactionCounts & { videoId: string }) | null
   >(null);
@@ -403,13 +419,55 @@ function VideoDetailContent({ id }: { id?: string }) {
     if (!isAdmin || !detail || deleteSaving) return;
     setDeleteSource(false);
     setDeleteError("");
+    setDeletePreview(null);
     setDeleteOpen(true);
   }
 
   function handleCloseDelete() {
     if (deleteSaving) return;
     setDeleteOpen(false);
+    setDeletePreview(null);
     setDeleteError("");
+  }
+
+  function finishAfterDelete() {
+    // Deletion still propagates if the user left during the request, but it
+    // must not redirect a different page when that request finishes.
+    if (!navigationHistory.isCurrent(location.key)) return;
+    const background = readVideoListingBackground(location.state);
+    const delta = background
+      ? navigationHistory.backDelta(location.key, background.key)
+      : null;
+    if (delta !== null) {
+      navigate(delta);
+      return;
+    }
+    const from = typeof locationState?.from === "string" ? locationState.from : null;
+    navigate(resolveVideoReturnPath(from), { replace: true });
+  }
+
+  async function loadDeleteDriveNames() {
+    const [drives, crawlers] = await Promise.all([
+      adminApi.listDrives().catch(() => []),
+      adminApi.listCrawlers().catch(() => []),
+    ]);
+    setDeleteDriveNames(buildVideoSourceNameMap(drives, crawlers));
+  }
+
+  async function applySourceDeletionOutcome(outcome: SourceDeletionOutcome) {
+    if (outcome.status === "deleted") {
+      finishAfterDelete();
+      return;
+    }
+    if (outcome.status === "choose") {
+      await loadDeleteDriveNames();
+      setDeletePreview({ preview: outcome.preview, scopeChanged: outcome.scopeChanged });
+    } else {
+      // One file remains: back to the plain confirmation with sources still checked.
+      setDeletePreview(null);
+      setDeleteError("源文件范围已变化，请重新确认删除。");
+    }
+    setDeleteSaving(false);
   }
 
   async function handleConfirmDelete() {
@@ -417,27 +475,42 @@ function VideoDetailContent({ id }: { id?: string }) {
     setDeleteSaving(true);
     setDeleteError("");
     try {
-      await deleteVideo(detail.id, { deleteSource });
-      // Deletion still propagates if the user left during the request, but it
-      // must not redirect a different page when that request finishes.
-      if (!navigationHistory.isCurrent(location.key)) return;
-      const background = readVideoListingBackground(location.state);
-      const delta = background
-        ? navigationHistory.backDelta(location.key, background.key)
-        : null;
-      if (delta !== null) {
-        navigate(delta);
-        return;
+      if (deleteSource) {
+        await applySourceDeletionOutcome(await deleteVideoWithSources(detail.id));
+      } else {
+        await deleteVideo(detail.id, { deleteSource: false });
+        finishAfterDelete();
       }
-      const from = typeof locationState?.from === "string" ? locationState.from : null;
-      navigate(resolveVideoReturnPath(from), { replace: true });
-    } catch {
+    } catch (error) {
       setDeleteError(
-        deleteSource
-          ? "删除失败，源文件未能删除，请检查WebDAV是否有删除权限"
-          : "删除失败，请稍后重试。"
+        error instanceof Error && error.message
+          ? error.message
+          : deleteSource
+            ? "删除失败，源文件未能删除，请检查存储权限"
+            : "删除失败，请稍后重试。"
       );
       setDeleteSaving(false);
+    }
+  }
+
+  async function handleConfirmDeleteWithChoice(includeDuplicates: boolean) {
+    if (!detail || !deletePreview || deleteSaving) return;
+    setDeleteSaving(true);
+    setDeleteSavingAction(includeDuplicates ? "all" : "current");
+    setDeleteError("");
+    try {
+      await applySourceDeletionOutcome(
+        await deleteVideoWithSources(detail.id, { preview: deletePreview.preview, includeDuplicates })
+      );
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error && error.message
+          ? error.message
+          : "删除失败，源文件未能删除，请检查存储权限"
+      );
+      setDeleteSaving(false);
+    } finally {
+      setDeleteSavingAction(null);
     }
   }
 
@@ -587,52 +660,124 @@ function VideoDetailContent({ id }: { id?: string }) {
       {deleteOpen && isAdmin && (
         <div className="vd-delete-modal" role="presentation">
           <div
-            className="vd-delete-dialog"
+            className={`vd-delete-dialog${deletePreview ? " vd-delete-dialog--preview" : ""}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="vd-delete-title"
           >
-            <div className="vd-delete-head">
-              <h2 id="vd-delete-title" className="vd-delete-title">
-                删除视频
-              </h2>
-              <p className="vd-delete-text">
-                确定删除「{detail.title}」吗？
-              </p>
-            </div>
+            {deletePreview ? (
+              <>
+                <div className="vd-delete-head">
+                  <h2 id="vd-delete-title" className="vd-delete-title">
+                    确认删除源文件范围
+                  </h2>
+                  <p className="vd-delete-text">
+                    {deletionScopeSummary(detail.title, deletePreview.preview)}
+                  </p>
+                </div>
 
-            <label className="vd-delete-option">
-              <input
-                type="checkbox"
-                checked={deleteSource}
-                disabled={deleteSaving}
-                onChange={(e) => setDeleteSource(e.target.checked)}
-              />
-              <span>
-                <strong>同时删除视频源文件</strong>
-              </span>
-            </label>
+                {deletePreview.scopeChanged && (
+                  <p className="vd-delete-preview-notice" role="status">
+                    文件列表刚刚发生变化，请核对后重新选择。
+                  </p>
+                )}
 
-            {deleteError && <div className="vd-delete-error">{deleteError}</div>}
+                <ul className="vd-delete-preview-list">
+                  {deletePreview.preview.sources.map((source, index) => (
+                    <li
+                      key={`${source.driveId}:${source.fileId}`}
+                      className="vd-delete-preview-item"
+                    >
+                      <span
+                        className="vd-delete-preview-name"
+                        title={source.fileName}
+                      >
+                        {source.fileName || source.fileId}
+                      </span>
+                      <span className="vd-delete-preview-meta">
+                        <span>{deleteDriveNames.get(source.driveId) ?? source.driveId}</span>
+                        {index === 0 && (
+                          <span className="vd-delete-preview-badge">当前文件</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
 
-            <div className="vd-delete-actions">
-              <button
-                type="button"
-                className="vd-delete-action vd-delete-cancel"
-                onClick={handleCloseDelete}
-                disabled={deleteSaving}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="vd-delete-action vd-delete-confirm"
-                onClick={handleConfirmDelete}
-                disabled={deleteSaving}
-              >
-                {deleteSaving ? "删除中..." : "删除"}
-              </button>
-            </div>
+                {deleteError && <div className="vd-delete-error">{deleteError}</div>}
+
+                <div className="vd-delete-actions vd-delete-actions--preview">
+                  <button
+                    type="button"
+                    className="vd-delete-action vd-delete-cancel"
+                    onClick={handleCloseDelete}
+                    disabled={deleteSaving}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="vd-delete-action"
+                    onClick={() => void handleConfirmDeleteWithChoice(false)}
+                    disabled={deleteSaving}
+                  >
+                    {deleteSavingAction === "current" ? "删除中..." : "仅删除当前文件"}
+                  </button>
+                  <button
+                    type="button"
+                    className="vd-delete-action vd-delete-confirm"
+                    onClick={() => void handleConfirmDeleteWithChoice(true)}
+                    disabled={deleteSaving}
+                  >
+                    {deleteSavingAction === "all" ? "删除中..." : "删除全部重复文件"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="vd-delete-head">
+                  <h2 id="vd-delete-title" className="vd-delete-title">
+                    删除视频
+                  </h2>
+                  <p className="vd-delete-text">
+                    确定删除「{detail.title}」吗？
+                  </p>
+                </div>
+
+                <label className="vd-delete-option">
+                  <input
+                    type="checkbox"
+                    checked={deleteSource}
+                    disabled={deleteSaving}
+                    onChange={(e) => setDeleteSource(e.target.checked)}
+                  />
+                  <span>
+                    <strong>同时删除视频源文件</strong>
+                  </span>
+                </label>
+
+                {deleteError && <div className="vd-delete-error">{deleteError}</div>}
+
+                <div className="vd-delete-actions">
+                  <button
+                    type="button"
+                    className="vd-delete-action vd-delete-cancel"
+                    onClick={handleCloseDelete}
+                    disabled={deleteSaving}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="vd-delete-action vd-delete-confirm"
+                    onClick={handleConfirmDelete}
+                    disabled={deleteSaving}
+                  >
+                    {deleteSaving ? "删除中..." : "删除"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

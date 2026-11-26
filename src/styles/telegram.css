@@ -128,16 +128,15 @@
 .tg-field-wide {
   grid-column: 1 / -1;
 }
-.tg-fields label {
+.tg-fields label,
+.tg-field {
   display: grid;
   gap: 8px;
   min-width: 0;
   font-size: 13px;
   align-content: start;
 }
-.tg-fields input,
-.tg-fields select,
-.tg-heading select {
+.tg-fields input {
   min-width: 0;
   max-width: 100%;
   width: 100%;
@@ -149,31 +148,21 @@
   box-sizing: border-box;
   font: inherit;
 }
-.tg-fields :is(input, select):focus-visible,
-.tg-heading select:focus-visible,
+.tg-fields input:focus-visible,
 .tg-text-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.tg-fields :is(input, select):disabled {
+.tg-fields input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.tg-upload-panel select,
-.tg-heading select {
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-}
-.tg-heading select {
-  width: auto;
-  font-size: 12px;
-  text-align: center;
-  text-align-last: center;
-}
-.tg-heading select option {
-  text-align: left;
-  text-align-last: left;
+/* Match the neighbouring text inputs. */
+.tg-fields .select-trigger {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: inherit;
 }
 .tg-fields small {
   color: var(--text-muted);

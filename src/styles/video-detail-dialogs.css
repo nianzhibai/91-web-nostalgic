@@ -37,6 +37,63 @@
   animation: vd-delete-pop var(--duration-normal) var(--ease-out);
 }
 
+.vd-delete-dialog--preview {
+  width: min(520px, 100%);
+}
+
+.vd-delete-preview-notice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text-strong);
+  font-size: var(--font-xs);
+  line-height: var(--line-relaxed);
+}
+
+.vd-delete-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.vd-delete-preview-item {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.vd-delete-preview-name {
+  color: var(--text-strong);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.vd-delete-preview-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+}
+
+.vd-delete-preview-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-default);
+  font-size: 11px;
+}
+
 @keyframes vd-delete-pop {
   from {
     opacity: 0;
@@ -130,6 +187,10 @@
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-5);
+}
+
+.vd-delete-actions--preview {
+  flex-wrap: wrap;
 }
 
 .vd-delete-action {

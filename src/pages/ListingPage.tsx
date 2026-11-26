@@ -122,6 +122,7 @@ export default function ListingPage() {
       <div className="container page-section listing-primary-section">
         <SortToolbar
           sort={sort}
+          showRelevance={keyword.trim().length > 0}
           sortDisabled={listing.initialLoading}
           onSortChange={handleSortChange}
         />

@@ -23,7 +23,7 @@ const EMPTY_VALUE = "\u00a0";
 export function DriveListSkeleton() {
   return (
     <div
-      className="admin-drives-grid admin-drives-grid--skeleton"
+      className="admin-drives-grid admin-drives-grid--skeleton admin-skeleton-deferred"
       role="status"
       aria-live="polite"
       aria-busy="true"

@@ -6,7 +6,7 @@ const CRAWLER_LIST_SKELETON_COUNT = 3;
 export function CrawlerListSkeleton() {
   return (
     <div
-      className="admin-crawler-table admin-crawler-table--skeleton"
+      className="admin-crawler-table admin-crawler-table--skeleton admin-skeleton-deferred"
       role="status"
       aria-live="polite"
       aria-busy="true"

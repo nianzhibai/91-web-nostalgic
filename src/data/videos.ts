@@ -1,7 +1,7 @@
 import { client } from "../client";
 import type { VideoDetail, VideoItem } from "../types";
 import type { TagItem } from "@91/client/types";
-import { filterDeletedVideos, isVideoDeleted, markVideoDeleted, subscribeVideoDeletions } from "../lib/videoDeletions";
+import { filterDeletedVideos, isVideoDeleted, subscribeVideoDeletions } from "../lib/videoDeletions";
 export * from "@91/client/videos";
 export type { TagItem } from "@91/client/types";
 export type { CreateRemoteUploadInput, RemoteUploadJob, RemoteUploadState, UploadVideoInput } from "@91/client/admin";
@@ -39,12 +39,6 @@ export function fetchVideoDetail(id: string): Promise<VideoDetail | null> {
 
 export async function fetchVideoRecommendations(id: string, options: { signal?: AbortSignal } = {}): Promise<VideoItem[]> {
   return filterDeletedVideos(await client.videos.listRecommendations(id, options));
-}
-
-export async function deleteVideo(id: string, options: { deleteSource?: boolean } = {}) {
-  const result = await client.admin.deleteVideo(id, options);
-  markVideoDeleted(id);
-  return result;
 }
 
 const VIDEO_DETAIL_PREFETCH_TTL_MS = 30_000;

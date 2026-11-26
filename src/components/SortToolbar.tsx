@@ -5,6 +5,7 @@ type Props = {
   sort: SortKey;
   onSortChange: (s: SortKey) => void;
   sortDisabled?: boolean;
+  showRelevance?: boolean;
 };
 
 const sortOptions: { key: SortKey; label: string }[] = [
@@ -13,14 +14,21 @@ const sortOptions: { key: SortKey; label: string }[] = [
   { key: "recent", label: "最近观看" },
 ];
 
+const relevanceOption: { key: SortKey; label: string } = {
+  key: "relevance",
+  label: "相关",
+};
+
 export const SortToolbar = memo(function SortToolbar({
   sort,
   onSortChange,
   sortDisabled = false,
+  showRelevance = false,
 }: Props) {
+  const options = showRelevance ? [relevanceOption, ...sortOptions] : sortOptions;
   return (
     <div className="content-tabs sort-toolbar" role="tablist" aria-label="视频排序">
-      {sortOptions.map((option) => (
+      {options.map((option) => (
         <button
           key={option.key}
           type="button"

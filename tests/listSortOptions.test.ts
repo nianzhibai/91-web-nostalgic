@@ -42,8 +42,10 @@ function ruleBody(css: string, selector: string): string {
 test("list page sort toolbar only exposes active sort options", () => {
   assert.match(sortToolbarSource, /\{ key: "hot", label: "最热" \},\s*\{ key: "latest", label: "最新" \}/);
   assert.match(sortToolbarSource, /\{ key: "recent", label: "最近观看" \}/);
-  assert.match(typesSource, /export type SortKey = "latest" \| "hot" \| "recent";/);
+  assert.match(sortToolbarSource, /key: "relevance",\s*label: "相关"/);
+  assert.match(typesSource, /export type SortKey = "relevance" \| "latest" \| "hot" \| "recent";/);
   assert.match(sortToolbarSource, /sortDisabled\?: boolean/);
+  assert.match(sortToolbarSource, /showRelevance\?: boolean/);
   assert.match(sortToolbarSource, /disabled=\{sortDisabled\}/);
 });
 

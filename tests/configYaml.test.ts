@@ -15,7 +15,7 @@ import { buildConfigDiff } from "../src/admin/settings/configDiff";
 const nightlyDisabled = new Set<VisualField>(["nightlyDisabled"]);
 const nightlyStartTime = new Set<VisualField>(["nightlyStartTime"]);
 const nightlyTimezone = new Set<VisualField>(["nightlyTimezone"]);
-const previewConcurrency = new Set<VisualField>(["previewConcurrency"]);
+const generationConcurrency = new Set<VisualField>(["generationConcurrency"]);
 
 test("global preview switch defaults on and rejects non-boolean YAML", () => {
   assert.equal(parseConfig("").draft.previewEnabled, true);
@@ -29,7 +29,7 @@ test("global preview switch round-trips through visual edits without changing ot
     "preview: { width: 480 }\n",
     "preview:\n",
     "preview: null\n",
-    "generation: { preview_concurrency: 3 }\n",
+    "generation: { concurrency: 3 }\n",
   ]) {
     const before = parseConfig(source).draft;
     const draft = { ...before, previewEnabled: false };
@@ -76,11 +76,11 @@ function updateTimezone(source: string, value = "Asia/Shanghai") {
   );
 }
 
-function updatePreviewConcurrency(source: string, value = 3) {
+function updateGenerationConcurrency(source: string, value = 3) {
   return applyVisualFields(
     source,
-    settingsDraft({ previewConcurrency: value }),
-    previewConcurrency
+    settingsDraft({ generationConcurrency: value }),
+    generationConcurrency
   );
 }
 
@@ -264,51 +264,59 @@ test("visual config inserts nightly disabled into block, flow, and empty mapping
   );
 });
 
-test("visual config reads and validates global preview concurrency", () => {
-  assert.equal(parseConfig("{}\n").draft.previewConcurrency, 1);
+test("visual config reads and validates unified generation concurrency", () => {
+  assert.equal(parseConfig("{}\n").draft.generationConcurrency, 1);
   assert.equal(
-    parseConfig("generation:\n  preview_concurrency: 3\n").draft.previewConcurrency,
+    parseConfig("generation:\n  concurrency: 3\n").draft.generationConcurrency,
     3
   );
   assert.equal(
-    parseConfig("generation:\n  preview_concurrency: 5\n").draft.previewConcurrency,
+    parseConfig("generation:\n  concurrency: 5\n").draft.generationConcurrency,
     5
   );
-  for (const invalid of [0, 6, 1.5]) {
+  for (const invalid of [0, -1, 6, 1.5]) {
     assert.throws(
-      () => parseConfig(`generation:\n  preview_concurrency: ${invalid}\n`),
-      /generation\.preview_concurrency 必须是 1-5 之间的整数/
+      () => parseConfig(`generation:\n  concurrency: ${invalid}\n`),
+      /generation\.concurrency 必须是 1-5 之间的整数/
     );
   }
   assert.throws(
-    () => parseConfig('generation:\n  preview_concurrency: "3"\n'),
-    /generation\.preview_concurrency 必须是 1-5 之间的整数/
+    () => parseConfig('generation:\n  concurrency: "3"\n'),
+    /generation\.concurrency 必须是 1-5 之间的整数/
   );
   assert.throws(() => parseConfig("generation: true\n"), /generation 必须是映射对象/);
+  assert.throws(() => parseConfig("generation: []\n"), /generation 必须是映射对象/);
 });
 
-test("visual config updates only preview concurrency and preserves YAML layout", () => {
+test("visual config updates only generation concurrency and preserves YAML layout", () => {
   const source = [
     "generation:",
     "  # keep generation settings",
-    "  preview_concurrency: 1 # hot reload",
-    '  fingerprint_concurrency: 1',
+    "  concurrency: 1 # hot reload",
+    "  use_gpu: false",
     "future:",
     "  keep: yes",
     "",
   ].join("\n");
   assert.equal(
-    updatePreviewConcurrency(source),
-    source.replace("preview_concurrency: 1", "preview_concurrency: 3")
+    updateGenerationConcurrency(source),
+    source.replace("concurrency: 1", "concurrency: 3")
   );
   assert.equal(
-    updatePreviewConcurrency("generation: { fingerprint_concurrency: 1 }\ntail: ok\n"),
-    "generation: { fingerprint_concurrency: 1, preview_concurrency: 3 }\ntail: ok\n"
+    updateGenerationConcurrency("generation: { use_gpu: false }\ntail: ok\n"),
+    "generation: { use_gpu: false, concurrency: 3 }\ntail: ok\n"
   );
   assert.equal(
-    updatePreviewConcurrency("head: ok\n"),
-    "head: ok\ngeneration:\n  preview_concurrency: 3\n"
+    updateGenerationConcurrency("head: ok\n"),
+    "head: ok\ngeneration:\n  concurrency: 3\n"
   );
+  assert.equal(
+    updateGenerationConcurrency("generation:\r\n  concurrency: 1 # hot reload\r\n", 4),
+    "generation:\r\n  concurrency: 4 # hot reload\r\n"
+  );
+  for (const empty of ["generation: null\n", "generation: # keep\n", "{ generation: {} }\n"]) {
+    assert.equal(parseConfig(updateGenerationConcurrency(empty, 2)).draft.generationConcurrency, 2);
+  }
 });
 
 test("visual config applies multiple missing YAML fields without overlapping edits", () => {
@@ -316,7 +324,7 @@ test("visual config applies multiple missing YAML fields without overlapping edi
     "nightlyDisabled",
     "nightlyStartTime",
     "nightlyTimezone",
-    "previewConcurrency",
+    "generationConcurrency",
   ]);
   assert.equal(
     applyVisualFields(
@@ -324,11 +332,11 @@ test("visual config applies multiple missing YAML fields without overlapping edi
       settingsDraft({
         nightlyDisabled: true,
         nightlyStartTime: "03:30",
-        previewConcurrency: 3,
+        generationConcurrency: 3,
       }),
       fields
     ),
-    "head: ok\nnightly:\n  disabled: true\n  start_time: 03:30\n  timezone: Asia/Shanghai\ngeneration:\n  preview_concurrency: 3\n"
+    "head: ok\nnightly:\n  disabled: true\n  start_time: 03:30\n  timezone: Asia/Shanghai\ngeneration:\n  concurrency: 3\n"
   );
 });
 
@@ -352,61 +360,21 @@ test("changed visual fields includes the nightly timezone", () => {
   );
 });
 
-test("changed visual fields includes preview concurrency", () => {
+test("changed visual fields includes generation concurrency", () => {
   assert.deepEqual(
     changedVisualFields(
-      settingsDraft({ previewConcurrency: 1 }),
-      settingsDraft({ previewConcurrency: 4 })
+      settingsDraft({ generationConcurrency: 1 }),
+      settingsDraft({ generationConcurrency: 4 })
     ),
-    new Set<VisualField>(["previewConcurrency"])
+    new Set<VisualField>(["generationConcurrency"])
   );
 });
 
-
-test("global generation budgets default to one and validate all three limits", () => {
-  const draft = parseConfig("{}\n").draft;
-  assert.equal(draft.thumbnailConcurrency, 1);
-  assert.equal(draft.previewConcurrency, 1);
-  assert.equal(draft.fingerprintConcurrency, 1);
-  for (const key of ["thumbnail_concurrency", "preview_concurrency", "fingerprint_concurrency"]) {
-    for (const value of ["0", "-1", "6", "1.5", "true", '"2"']) {
-      assert.throws(() => parseConfig(`generation: { ${key}: ${value} }\n`));
-    }
-  }
-  assert.throws(() => parseConfig("generation: []\n"));
-});
-
-test("global budget edits preserve YAML styles and unrelated settings", () => {
-  const fields = new Set<VisualField>(["thumbnailConcurrency", "previewConcurrency", "fingerprintConcurrency"]);
-  const draft = settingsDraft({ thumbnailConcurrency: 2, previewConcurrency: 4, fingerprintConcurrency: 3 });
-  const cases = [
-    ["head: ok\n", "head: ok\ngeneration:\n  thumbnail_concurrency: 2\n  preview_concurrency: 4\n  fingerprint_concurrency: 3\n"],
-    ["generation: { thumbnail_concurrency: 1, preview_concurrency: 1, fingerprint_concurrency: 1, future: yes } # keep\n", "generation: { thumbnail_concurrency: 2, preview_concurrency: 4, fingerprint_concurrency: 3, future: yes } # keep\n"],
-    ["generation:\r\n  thumbnail_concurrency: 1 # cover\r\n  preview_concurrency: 1 # preview\r\n  fingerprint_concurrency: 1 # IO\r\n", "generation:\r\n  thumbnail_concurrency: 2 # cover\r\n  preview_concurrency: 4 # preview\r\n  fingerprint_concurrency: 3 # IO\r\n"],
-  ];
-  for (const [source, expected] of cases) {
-    const result = applyVisualFields(source, draft, fields);
-    assert.equal(result, expected);
-    const parsed = parseConfig(result).draft;
-    assert.equal(parsed.thumbnailConcurrency, 2);
-    assert.equal(parsed.previewConcurrency, 4);
-    assert.equal(parsed.fingerprintConcurrency, 3);
-  }
-  for (const source of ["generation: null\n", "generation: # keep\n", "{ generation: {} }\n"]) {
-    const result = parseConfig(applyVisualFields(source, draft, fields)).draft;
-    assert.equal(result.thumbnailConcurrency, 2);
-    assert.equal(result.previewConcurrency, 4);
-    assert.equal(result.fingerprintConcurrency, 3);
-  }
-  assert.deepEqual(changedVisualFields(settingsDraft(), draft), fields);
-});
-
-test("removed per-drive and combined settings do not control the independent budgets", () => {
-  const source = "preview: { concurrency: 5 }\ngeneration: { media_concurrency: 4 }\n";
+test("retired per-step generation concurrency keys do not control generation.concurrency", () => {
+  const source = "preview: { concurrency: 5 }\ngeneration: { thumbnail_concurrency: 2, preview_concurrency: 4, fingerprint_concurrency: 3 }\n";
   const draft = parseConfig(source).draft;
-  assert.equal(draft.thumbnailConcurrency, 1);
-  assert.equal(draft.previewConcurrency, 1);
-  const updated = updatePreviewConcurrency(source, 3);
-  assert.equal(parseConfig(updated).draft.previewConcurrency, 3);
-  assert.match(updated, /preview_concurrency: 3/);
+  assert.equal(draft.generationConcurrency, 1);
+  const updated = updateGenerationConcurrency(source, 3);
+  assert.equal(parseConfig(updated).draft.generationConcurrency, 3);
+  assert.match(updated, /concurrency: 3/);
 });

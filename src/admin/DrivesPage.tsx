@@ -550,6 +550,10 @@ export function DrivesPage() {
               runtimeLoading={!detail.resources.runtime.data && detail.resources.runtime.loading}
               countsLoading={!detail.resources.stats.data}
               onGenerationUpdated={() => void refresh()}
+              onParallelismSaved={(saved) => {
+                detail.accept(saved.snapshot);
+                if (!saved.snapshot) void detail.refresh(["config"]);
+              }}
             />
 
             <ScanResultDetails

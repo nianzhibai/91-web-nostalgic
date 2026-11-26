@@ -12,8 +12,8 @@ test("GPU is opt-in and round-trips through both YAML editor styles", () => {
     assert.throws(() => parseConfig(`generation: { use_gpu: ${invalid} }`), /必须是布尔值/);
   }
   for (const source of [
-    "# keep\ngeneration:\n  use_gpu: false # CPU default\n  preview_concurrency: 3\n",
-    "generation: { use_gpu: false, preview_concurrency: 3 }\n",
+    "# keep\ngeneration:\n  use_gpu: false # CPU default\n  concurrency: 3\n",
+    "generation: { use_gpu: false, concurrency: 3 }\n",
     "generation:\r\n  use_gpu: false\r\n",
     "generation: null\n",
     "{}\n",

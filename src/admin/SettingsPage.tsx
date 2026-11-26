@@ -24,6 +24,7 @@ import { FrontendSettingsSection } from "./settings/FrontendSettingsSection";
 import "@/styles/frontend-settings.css";
 import * as api from "./api";
 import { useToast } from "@/components/ToastContext";
+import { Select } from "@/components/Select";
 import {
   ConfigSourceWorkspace,
   preloadConfigSourceEditor,
@@ -90,22 +91,11 @@ const NIGHTLY_TIMEZONE_OPTIONS = [
 
 const GENERATION_CONCURRENCY_OPTIONS = Array.from(
   { length: MAX_GENERATION_CONCURRENCY - MIN_GENERATION_CONCURRENCY + 1 },
-  (_, index) => MIN_GENERATION_CONCURRENCY + index
+  (_, index) => {
+    const value = String(MIN_GENERATION_CONCURRENCY + index);
+    return { value, label: value };
+  }
 );
-const GENERATION_FIELDS = [
-  {
-    field: "thumbnailConcurrency",
-    label: "封面并发",
-  },
-  {
-    field: "previewConcurrency",
-    label: "预览并发",
-  },
-  {
-    field: "fingerprintConcurrency",
-    label: "视频指纹并发",
-  },
-] as const;
 const CONFIG_FIELD_COUNT = Object.keys(DEFAULT_DRAFT).length;
 
 const SECTION_META: Array<{
@@ -248,12 +238,10 @@ export function SettingsPage() {
   dirtyRef.current = dirty;
   const timeValid = isValidStartTime(draft.nightlyStartTime);
   const timezoneValid = isValidTimezone(draft.nightlyTimezone);
-  const generationConcurrencyValid = GENERATION_FIELDS.every(
-    ({ field }) =>
-      Number.isInteger(draft[field]) &&
-      draft[field] >= MIN_GENERATION_CONCURRENCY &&
-      draft[field] <= MAX_GENERATION_CONCURRENCY
-  );
+  const generationConcurrencyValid =
+    Number.isInteger(draft.generationConcurrency) &&
+    draft.generationConcurrency >= MIN_GENERATION_CONCURRENCY &&
+    draft.generationConcurrency <= MAX_GENERATION_CONCURRENCY;
   const timezoneIsBuiltIn = NIGHTLY_TIMEZONE_OPTIONS.some(
     (timezone) => timezone === draft.nightlyTimezone
   );
@@ -642,36 +630,23 @@ export function SettingsPage() {
                       layout="inline"
                     >
                       <div className="admin-config-control admin-config-control--picker">
-                        <div
-                          className={`admin-config-picker-field admin-config-picker-field--timezone${
-                            !timezoneValid ? " is-invalid" : ""
-                          }${scheduleControlsDisabled ? " is-disabled" : ""}`}
-                        >
-                          <span className="admin-config-picker-field__value" aria-hidden="true">
-                            {draft.nightlyTimezone || "--"}
-                          </span>
-                          <select
-                            id="nightly-timezone"
-                            value={draft.nightlyTimezone}
-                            disabled={scheduleControlsDisabled}
-                            aria-invalid={!timezoneValid}
-                            aria-describedby={!timezoneValid ? "nightly-timezone-hint" : undefined}
-                            onChange={(event) =>
-                              updateVisualField("nightlyTimezone", event.target.value)
-                            }
-                          >
-                            {!timezoneIsBuiltIn && (
-                              <option value={draft.nightlyTimezone}>
-                                {draft.nightlyTimezone || "无效时区"}
-                              </option>
-                            )}
-                            {NIGHTLY_TIMEZONE_OPTIONS.map((timezone) => (
-                              <option key={timezone} value={timezone}>
-                                {timezone}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <Select
+                          id="nightly-timezone"
+                          size="sm"
+                          className="admin-config-select admin-config-select--timezone"
+                          value={draft.nightlyTimezone}
+                          disabled={scheduleControlsDisabled}
+                          aria-invalid={!timezoneValid}
+                          aria-describedby={!timezoneValid ? "nightly-timezone-hint" : undefined}
+                          onValueChange={(timezone) => updateVisualField("nightlyTimezone", timezone)}
+                          options={[
+                            // Keep a timezone written in the YAML source visible and selectable.
+                            ...(timezoneIsBuiltIn
+                              ? []
+                              : [{ value: draft.nightlyTimezone, label: draft.nightlyTimezone || "无效时区" }]),
+                            ...NIGHTLY_TIMEZONE_OPTIONS.map((timezone) => ({ value: timezone, label: timezone })),
+                          ]}
+                        />
                         {!timezoneValid && (
                           <span id="nightly-timezone-hint" className="is-error">
                             请输入有效的 IANA 时区名
@@ -710,43 +685,29 @@ export function SettingsPage() {
                   index="02"
                   icon={<Film size={16} />}
                   title="媒体生成"
-                  description="控制视频资源生成的并发数，请根据服务器性能和网盘 API 风控调整，如果性能允许推荐 1-3-1"
+                  description="控制视频资源生成并发"
                 >
-                  {GENERATION_FIELDS.map(({ field, label }) => (
-                    <SettingsRow
-                      key={field}
-                      label={label}
-                      htmlFor={field}
-                      layout="inline"
-                    >
-                      <div className="admin-config-control admin-config-control--picker">
-                        <div
-                          className={`admin-config-picker-field admin-config-picker-field--concurrency${
-                            controlsDisabled ? " is-disabled" : ""
-                          }`}
-                        >
-                          <span className="admin-config-picker-field__value" aria-hidden="true">
-                            {draft[field]}
-                          </span>
-                          <select
-                            id={field}
-                            value={draft[field]}
-                            disabled={controlsDisabled}
-                            aria-invalid={!generationConcurrencyValid}
-                            onChange={(event) =>
-                              updateVisualField(field, Number(event.target.value))
-                            }
-                          >
-                            {GENERATION_CONCURRENCY_OPTIONS.map((concurrency) => (
-                              <option key={concurrency} value={concurrency}>
-                                {concurrency}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    </SettingsRow>
-                  ))}
+                  <SettingsRow
+                    label="生成并发"
+                    htmlFor="generationConcurrency"
+                    layout="inline"
+                  >
+                    <div className="admin-config-control admin-config-control--picker">
+                      <Select
+                        id="generationConcurrency"
+                        size="sm"
+                        className="admin-config-select admin-config-select--concurrency"
+                        value={String(draft.generationConcurrency)}
+                        disabled={controlsDisabled}
+                        aria-invalid={!generationConcurrencyValid}
+                        placeholder={String(draft.generationConcurrency)}
+                        onValueChange={(concurrency) =>
+                          updateVisualField("generationConcurrency", Number(concurrency))
+                        }
+                        options={GENERATION_CONCURRENCY_OPTIONS}
+                      />
+                    </div>
+                  </SettingsRow>
                   <SettingsRow
                     label="预览视频"
                     labelID="preview-enabled-label"

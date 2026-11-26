@@ -7,15 +7,26 @@ type ListingNavigationPatch = {
   sort?: SortKey;
 };
 
+function hasListingKeyword(params: URLSearchParams): boolean {
+  return (params.get("q")?.trim().length ?? 0) > 0;
+}
+
+function defaultListingSort(hasKeyword: boolean): SortKey {
+  return hasKeyword ? "relevance" : "hot";
+}
+
 export function readListingSort(params: URLSearchParams): SortKey {
+  const hasKeyword = hasListingKeyword(params);
   const sort = params.get("sort");
   switch (sort) {
+    case "relevance":
+      return hasKeyword ? "relevance" : "hot";
     case "latest":
     case "recent":
     case "hot":
       return sort;
     default:
-      return "hot";
+      return defaultListingSort(hasKeyword);
   }
 }
 
@@ -24,10 +35,12 @@ export function withListingSort(
   sort: SortKey
 ): URLSearchParams {
   const next = new URLSearchParams(params);
-  if (sort === "hot") {
+  const hasKeyword = hasListingKeyword(next);
+  const resolved = sort === "relevance" && !hasKeyword ? "hot" : sort;
+  if (resolved === defaultListingSort(hasKeyword)) {
     next.delete("sort");
   } else {
-    next.set("sort", sort);
+    next.set("sort", resolved);
   }
   return next;
 }
@@ -83,7 +96,12 @@ export function withListingNavigation(
   patch: ListingNavigationPatch
 ): URLSearchParams {
   let next = new URLSearchParams(params);
-  if (patch.q !== undefined) next = withListingFilter(next, "q", patch.q);
+  if (patch.q !== undefined) {
+    next = withListingFilter(next, "q", patch.q);
+    if (patch.sort === undefined && next.get("sort") === "relevance" && !hasListingKeyword(next)) {
+      next.delete("sort");
+    }
+  }
   if (patch.tag !== undefined) next = withListingFilter(next, "tag", patch.tag);
   if (patch.sort !== undefined) next = withListingSort(next, patch.sort);
   if (patch.page !== undefined) next = withListingPage(next, patch.page);

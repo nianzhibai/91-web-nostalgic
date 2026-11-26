@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { LOCAL_UPLOAD_SOURCE_ID } from "../src/admin/videoSourceNames.ts";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
 const videosPageSource = readFileSync(new URL("../src/admin/VideosPage.tsx", import.meta.url), "utf8");
-const apiSource = readFileSync(new URL("../node_modules/@91/client/src/admin.ts", import.meta.url), "utf8");
+const apiSource = readAdminSDKSource();
 const emptyVisualSource = readFileSync(new URL("../src/admin/AdminEmptyVisual.tsx", import.meta.url), "utf8");
 const adminCss = readFileSync(new URL("../src/styles/admin.css", import.meta.url), "utf8");
 const sharedStateCss = readFileSync(new URL("../src/styles/shared-state.css", import.meta.url), "utf8");
@@ -92,7 +94,8 @@ test("normal videos keep source navigation separate from composable advanced fil
   assert.match(sourceNavigationSource, /<SpiderIcon size=\{16\} className="admin-video-source-tab__glyph is-crawler" \/>/);
   assert.doesNotMatch(sourceNavigationSource, /admin-video-source-tab__icon is-(?:all|upload|crawler)/);
   assert.doesNotMatch(videosPageSource, /function SpiderIcon\(\)/);
-  assert.match(videosPageSource, /const LOCAL_UPLOAD_SOURCE_ID = "local-upload";/);
+  assert.equal(LOCAL_UPLOAD_SOURCE_ID, "local-upload");
+  assert.match(videosPageSource, /import \{[^}]*LOCAL_UPLOAD_SOURCE_ID[^}]*\} from "\.\/videoSourceNames";/);
   assert.match(adminCss, /\.admin-video-advanced-range__inputs\s*\{[^}]*grid-template-columns:\s*max-content auto max-content;[^}]*margin-top:\s*var\(--space-2\);/s);
   assert.match(adminCss, /input\[type="date"\]\s*\{[^}]*width:\s*136px;/s);
   assert.match(adminCss, /input\[type="number"\]\s*\{[^}]*width:\s*104px;/s);
@@ -305,7 +308,7 @@ test("current videos keep their skeleton while blacklist initial loading stays i
   assert.match(videosPageSource, /const CURRENT_VIDEO_SKELETON_CARD_COUNT = 6;/);
   assert.match(
     videosPageSource,
-    /function VideoCardGridLoadingState\(\)[\s\S]*?className="admin-video-card-grid admin-video-card-grid--skeleton"[\s\S]*?role="status"[\s\S]*?aria-busy="true"[\s\S]*?Array\.from\(\{ length: CURRENT_VIDEO_SKELETON_CARD_COUNT \}[\s\S]*?className="admin-video-card-skeleton admin-card-skeleton-surface"/
+    /function VideoCardGridLoadingState\(\)[\s\S]*?className="admin-video-card-grid admin-video-card-grid--skeleton admin-skeleton-deferred"[\s\S]*?role="status"[\s\S]*?aria-busy="true"[\s\S]*?Array\.from\(\{ length: CURRENT_VIDEO_SKELETON_CARD_COUNT \}[\s\S]*?className="admin-video-card-skeleton admin-card-skeleton-surface"/
   );
   assert.match(
     adminCss,
@@ -337,13 +340,13 @@ test("video pagination keeps settled results visible while the next page loads",
   assert.match(adminCss, /\.admin-videos-results\.is-page-loading \.admin-videos-results__content\s*\{[^}]*opacity:\s*0\.62;[^}]*pointer-events:\s*none;/s);
 });
 
-test("admin videos batch delete runs deletions sequentially", () => {
-  assert.match(videosPageSource, /for \(const id of ids\) \{/);
-  assert.match(videosPageSource, /const result = await api\.deleteVideo\(id, \{ deleteSource: batchDeleteSource \}\);/);
-  assert.doesNotMatch(
-    videosPageSource,
-    /Promise\.allSettled\(\s*ids\.map\(\(id\) => api\.deleteVideo\(id(?:, [^)]+)?\)\)\s*\)/
-  );
+test("video deletions go through the shared deletion flow instead of calling the API directly", () => {
+  // Sequencing, scope previews and failure reasons are covered in adminVideoDeletion.test.ts.
+  const detailPageSource = readFileSync(new URL("../src/pages/VideoDetailPage.tsx", import.meta.url), "utf8");
+  for (const source of [videosPageSource, detailPageSource]) {
+    assert.match(source, /from "(?:\.\/|@\/admin\/)videoDeletion"/);
+    assert.doesNotMatch(source, /api\.(?:deleteVideo|previewVideoDeletion)\(/);
+  }
 });
 
 test("admin video selections persist across pages and can include the current page", () => {
@@ -360,7 +363,7 @@ test("admin video selections persist across pages and can include the current pa
   assert.match(currentSource, /const selectPageVideos = \(\) => \{[\s\S]*?new Set\(current\)[\s\S]*?listItems\.forEach\(\(video\) => next\.add\(video\.id\)\)/);
   assert.match(currentSource, /listItems\.every\(\(video\) => selectedIds\.has\(video\.id\)\)/);
   assert.match(currentSource, /message=\{`确定要删除已选中的 \$\{selectedIds\.size\} 个视频吗？`\}/);
-  assert.match(currentSource, /listItems\.every\(\(video\) => deletedIds\.has\(video\.id\)\)/);
+  assert.match(currentSource, /listItems\.every\(\(video\) => deleted\.has\(video\.id\)\)/);
   assert.doesNotMatch(currentSource, /success >= listItems\.length/);
 });
 

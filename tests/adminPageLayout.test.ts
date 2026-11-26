@@ -77,5 +77,5 @@ test("drive lists do not add spacing on top of the storage summary margin", () =
   assert.match(gridRule, /gap\s*:\s*var\(--space-4\)/);
   assert.doesNotMatch(gridRule, /\bmargin(?:-top|-block(?:-start)?)?\s*:/);
   assert.match(pageSources.drives, /className="admin-drives-grid"/);
-  assert.match(pageSources.driveLoading, /className="admin-drives-grid admin-drives-grid--skeleton"/);
+  assert.match(pageSources.driveLoading, /className="admin-drives-grid admin-drives-grid--skeleton admin-skeleton-deferred"/);
 });

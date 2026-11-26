@@ -3,7 +3,7 @@ import { client } from "../client";
 import { applyPreviewEnabled } from "../lib/previewSettings";
 import { applyTelegramEnabled } from "./telegram/availability";
 export * from "@91/client/admin";
-export { APIResponseError, UnauthorizedError } from "@91/client/http";
+export { APIResponseError, UnauthorizedError, hasAPIErrorCode, isAPIErrorStatus } from "@91/client/http";
 export type { Theme } from "@91/client/types";
 
 const sessionExpiredListeners = new Set<() => void>();
@@ -88,6 +88,7 @@ export const {
   cancelDriveLogin,
   listDriveDirChildren,
   setDriveSkipDirIds,
+  setDriveGenerationParallelism,
   generateDrivePreviews,
   generateDriveThumbnails,
   generateDriveFingerprints,
@@ -98,8 +99,15 @@ export const {
   getBlacklistSourceDeleteStatus,
   startBlacklistSourceDelete,
   updateVideo,
+  previewVideoDeletion,
   deleteVideo,
   regenPreview,
+  listMergedVideos,
+  getMergedVideo,
+  deleteMergedVideoSource,
+  listDuplicateReviews,
+  mergeDuplicateReview,
+  dismissDuplicateReview,
   listTags,
   createTag,
   updateTag,

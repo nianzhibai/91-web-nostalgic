@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
 const drivesPageSource = readFileSync(
   new URL("../src/admin/DrivesPage.tsx", import.meta.url),
@@ -82,10 +83,7 @@ const loginCss = readFileSync(
   new URL("../src/styles/login.css", import.meta.url),
   "utf8"
 );
-const apiSource = readFileSync(
-  new URL("../node_modules/@91/client/src/admin.ts", import.meta.url),
-  "utf8"
-);
+const apiSource = readAdminSDKSource();
 const constantsSource = readFileSync(
   new URL("../src/admin/drive/constants.ts", import.meta.url),
   "utf8"
@@ -156,15 +154,11 @@ test("crawler upload target uses explicit local-save option instead of auto targ
   assert.doesNotMatch(combinedSource, /较早的视频会上传到该云盘根目录下/);
 });
 
-test("crawler upload target select uses an aligned custom arrow", () => {
-  assert.match(crawlerUploadTargetSource, /className="admin-form-select-wrap"/);
-  assert.match(crawlerUploadTargetSource, /className="admin-form-select"/);
-  assert.match(crawlerUploadTargetSource, /className="admin-form-select__icon"/);
-  assert.match(adminCss, /\.admin-form__row \.admin-form-select\s*\{[^}]*appearance\s*:\s*none/s);
-  assert.match(
-    adminCss,
-    /\.admin-form-select__icon\s*\{[^}]*top\s*:\s*50%[^}]*right\s*:\s*12px[^}]*transform\s*:\s*translateY\(-50%\)/s
-  );
+test("crawler upload target uses the shared themed select", () => {
+  assert.match(crawlerUploadTargetSource, /import \{ Select \} from "@\/components\/Select"/);
+  assert.match(crawlerUploadTargetSource, /<Select[\s\S]*?id=\{targetId\}[\s\S]*?onValueChange=\{onChange\}/);
+  assert.match(crawlerUploadTargetSource, /\{ value: "", label: "本地保存，不上传" \}/);
+  assert.doesNotMatch(crawlerUploadTargetSource, /<select|admin-form-select/);
 });
 
 test("drive form labels the optional root directory and hides it for localstorage", () => {
@@ -241,10 +235,7 @@ test("googledrive keeps custom OAuth and offers an optional web playback cookie"
   assert.doesNotMatch(fields, /OpenList 在线 API|api\.oplist\.org/);
   assert.doesNotMatch(fields, /key: "api_url_address"/);
   assert.doesNotMatch(constantsSource, /请参考OpenList文档中关于谷歌云盘的配置方法。/);
-  assert.match(driveFormSource, /<select/);
-  assert.match(driveFormSource, /value=\{form\.creds\[f\.key\] \?\? f\.defaultValue \?\? ""\}/);
-  assert.match(driveFormSource, /className="admin-form-select"/);
-  assert.match(driveFormSource, /ChevronDown/);
+  assert.match(driveFormSource, /<Select[\s\S]*?value=\{form\.creds\[f\.key\] \?\? f\.defaultValue \?\? ""\}[\s\S]*?options=\{f\.options \?\? \[\]\}/);
   assert.doesNotMatch(drivesPageSource, /googleDriveUseOnlineAPI|googleDriveOpenListApiUrl/);
   assert.doesNotMatch(apiSource, /googleDriveUseOnlineAPI|googleDriveOpenListApiUrl/);
   assert.doesNotMatch(fields, /key: "access_token"/);
@@ -334,7 +325,7 @@ test("p115 drive form supports qr login and manual cookie fallback", () => {
   assert.match(driveFormSource, /<DriveQRLogin/);
   assert.match(driveQRLoginSource, /"p115"/);
   assert.match(driveQRLoginSource, /<span className="admin-form__label">扫码登录<\/span>/);
-  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{ method: "POST", body: JSON\.stringify\(\{ kind \}\)/);
+  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{\s*method: "POST",\s*body: JSON\.stringify\(\{ kind \}\)/);
 
   const match =
     /case "p115":\s*return \[([\s\S]*?)\];\s*case "p123":/.exec(
@@ -350,7 +341,7 @@ test("quark drive form supports qr login and manual cookie fallback", () => {
   assert.match(driveFormSource, /<DriveQRLogin/);
   assert.match(driveQRLoginSource, /"quark"/);
   assert.match(driveQRLoginSource, /<span className="admin-form__label">扫码登录<\/span>/);
-  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{ method: "POST", body: JSON\.stringify\(\{ kind \}\)/);
+  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{\s*method: "POST",\s*body: JSON\.stringify\(\{ kind \}\)/);
 
   const match =
     /case "quark":\s*return \[([\s\S]*?)\];\s*case "p115":/.exec(
@@ -393,7 +384,7 @@ test("guangyapan drive form exposes qr login and token fields", () => {
   assertDriveTypeOption("guangyapan", "光鸭网盘");
   assert.match(driveFormSource, /<DriveQRLogin/);
   assert.match(driveQRLoginSource, /"guangyapan"/);
-  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{ method: "POST", body: JSON\.stringify\(\{ kind \}\)/);
+  assert.match(apiSource, /request<DriveLoginSession>\("\/drive-logins", \{\s*method: "POST",\s*body: JSON\.stringify\(\{ kind \}\)/);
 
   const match =
     /case "guangyapan":\s*return \[([\s\S]*?)\];\s*case "onedrive":/.exec(
@@ -1335,4 +1326,10 @@ test("drive skip directory selections auto-save without polling away local edits
 test("drive cards label fingerprint count as video fingerprint count", () => {
   assert.match(driveComponentsSource, /视频指纹数 \(就绪\/失败\)/);
   assert.doesNotMatch(driveComponentsSource, />指纹数 \(就绪\/失败\)</);
+});
+
+test("drive generation parallelism offers a plain default and explains it in the tooltip", () => {
+  assert.match(driveComponentsSource, /\{ value: "0", label: "默认" \}/);
+  assert.match(driveComponentsSource, /title="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效"/);
+  assert.doesNotMatch(driveComponentsSource, /LOCAL_GENERATION_KINDS/);
 });

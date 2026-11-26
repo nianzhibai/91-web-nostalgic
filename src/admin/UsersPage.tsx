@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Ban,
-  ChevronDown,
   Key,
   Plus,
   ShieldOff,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import * as api from "./api";
 import { useToast } from "@/components/ToastContext";
+import { Select } from "@/components/Select";
 import { Modal } from "./Modal";
 import { ConfirmModal } from "./ConfirmModal";
 import { PasswordInput } from "./PasswordInput";
@@ -367,18 +367,16 @@ export function UsersPage() {
             )}
           </div>
           <div className="admin-form__row">
-            <label>角色</label>
-            <div className="admin-form-select-wrap">
-              <select
-                className="admin-form-select"
-                value={createRole}
-                onChange={(e) => setCreateRole(e.target.value)}
-              >
-                <option value="user">普通用户</option>
-                <option value="admin">管理员</option>
-              </select>
-              <ChevronDown size={15} className="admin-form-select__icon" aria-hidden="true" />
-            </div>
+            <label htmlFor="admin-create-role">角色</label>
+            <Select
+              id="admin-create-role"
+              value={createRole}
+              onValueChange={setCreateRole}
+              options={[
+                { value: "user", label: "普通用户" },
+                { value: "admin", label: "管理员" },
+              ]}
+            />
           </div>
         </div>
       </Modal>

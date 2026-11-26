@@ -3,6 +3,7 @@ import { CloudUpload, Loader2 } from "lucide-react";
 import * as api from "../api";
 import { useAdminRouteActive } from "../AdminRouteCache";
 import { useToast } from "@/components/ToastContext";
+import { Select } from "@/components/Select";
 import {
   applyVisualFields,
   changedVisualFields,
@@ -142,36 +143,28 @@ export function TelegramUploadSettings() {
       <form id="tg-upload-form" onSubmit={(event) => void save(event)}>
         <fieldset disabled={disabled}>
           <div className="tg-fields">
-            <label>
-              目标网盘
-              <select
+            <div className="tg-field">
+              <label htmlFor="tg-upload-drive">目标网盘</label>
+              <Select
+                id="tg-upload-drive"
                 value={draft?.telegramUploadDriveId ?? ""}
-                onChange={(event) =>
+                disabled={disabled}
+                placeholder={`当前目标不可用（${draft?.telegramUploadDriveId ?? ""}）`}
+                onValueChange={(driveId) =>
                   setDraft(
                     (current) =>
                       current && {
                         ...current,
-                        telegramUploadDriveId: event.target.value,
+                        telegramUploadDriveId: driveId,
                       },
                   )
                 }
-              >
-                <option value="">仅保存在本地</option>
-                {draft?.telegramUploadDriveId &&
-                  !targets.some(
-                    (drive) => drive.id === draft.telegramUploadDriveId,
-                  ) && (
-                    <option value={draft.telegramUploadDriveId}>
-                      当前目标不可用（{draft.telegramUploadDriveId}）
-                    </option>
-                  )}
-                {targets.map((drive) => (
-                  <option key={drive.id} value={drive.id}>
-                    {drive.name || drive.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: "", label: "仅保存在本地" },
+                  ...targets.map((drive) => ({ value: drive.id, label: drive.name || drive.id })),
+                ]}
+              />
+            </div>
             <label>
               网盘目录
               <input

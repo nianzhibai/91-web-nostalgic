@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { listTags } from "../src/admin/api.ts";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
-const apiSource = readFileSync(
-  new URL("../node_modules/@91/client/src/admin.ts", import.meta.url),
-  "utf8"
-);
+const apiSource = readAdminSDKSource();
 const tagsPageSource = readFileSync(
   new URL("../src/admin/TagsPage.tsx", import.meta.url),
   "utf8"
@@ -48,7 +46,7 @@ test("admin tags API treats a legacy null collection as empty", async () => {
 
 test("admin tags manage custom and generated tags", () => {
   assert.match(apiSource, /export type TagMatchRules/);
-  assert.match(apiSource, /matchRules\?: \{/);
+  assert.match(apiSource, /matchRules\?: TagMatchRules/);
   assert.match(apiSource, /keywords\?: string\[\]/);
   assert.doesNotMatch(apiSource, /\n\s+words\?: string\[\];/);
   assert.doesNotMatch(apiSource, /\n\s+excludes\?: string\[\];/);
@@ -59,7 +57,8 @@ test("admin tags manage custom and generated tags", () => {
   assert.doesNotMatch(tagsPageSource, /编辑标签：/);
   assert.doesNotMatch(tagsPageSource, /<h1 className="admin-page__title">标签管理<\/h1>/);
   assert.match(tagsPageSource, /<div className="admin-tags-board" aria-busy=\{loading \|\| tagsResource\.refreshing \|\| undefined\}>/);
-  assert.match(tagsPageSource, /<aside className="admin-tags-filter-panel" aria-label="标签分类">/);
+  // The source filter only appears once there are tags to filter.
+  assert.match(tagsPageSource, /\{stats\.total > 0 && \(\s*<aside className="admin-tags-filter-panel" aria-label="标签分类">/);
   assert.match(tagsPageSource, /<div className="admin-tags-main">/);
   assert.ok(
     tagsPageSource.indexOf('className="admin-tags-filter-panel"') <
@@ -280,8 +279,8 @@ test("admin tag edit dialog edits match rules directly", () => {
 });
 
 test("admin videos render tag assignment source and evidence", () => {
-  assert.match(apiSource, /tagSources\?: Record<string, string>/);
-  assert.match(apiSource, /tagEvidence\?: Record<string, string>/);
+  assert.match(apiSource, /tagSources\?:\s*\{\s*\[key: string\]: string;\s*\}/);
+  assert.match(apiSource, /tagEvidence\?:\s*\{\s*\[key: string\]: string;\s*\}/);
   assert.match(videosPageSource, /data-source=\{v\.tagSources\?\.\[t\]/);
   assert.match(videosPageSource, /tagAssignmentSourceLabel/);
   assert.match(videosPageSource, /tagAssignmentTitle/);

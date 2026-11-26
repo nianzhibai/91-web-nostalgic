@@ -137,7 +137,7 @@ export function FrontendSettingsSection() {
       index="04"
       icon={<Monitor size={16} />}
       title="前端配置"
-      description="选择站点使用的前端，切换后立即生效"
+      description="切换视觉效果或导入自定义前端"
     >
       {frontends === null ? (
         <div className="admin-config-row frontend-settings__placeholder">
@@ -199,7 +199,7 @@ export function FrontendSettingsSection() {
       <SettingsRow
         label="添加前端"
         htmlFor="frontend-repository"
-        description="安装 GitHub 仓库的最新发布，或上传自己构建的 frontend.tar.gz，完成后自动切换"
+        description="从 GitHub 添加或上传构建好的 frontend.tar.gz"
       >
         <div className="admin-config-control frontend-settings__add">
           <input

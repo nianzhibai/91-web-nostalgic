@@ -237,32 +237,34 @@ export function TagsPage() {
       <div className="admin-tags-layout">
         <div className="admin-tags-main">
           <div className="admin-tags-toolbar">
-            <aside className="admin-tags-filter-panel" aria-label="标签分类">
-              <div className="admin-tags-filter-tabs">
-                <button
-                  type="button"
-                  className={`admin-tags-filter-tab ${filterSource === "all" ? "is-active" : ""}`}
-                  onClick={() => setFilterSource("all")}
-                  aria-label="全部"
-                >
-                  <span className="admin-tags-filter-tab__text">全部</span>
-                </button>
-                {TAG_SOURCE_FILTERS.filter((source) => (stats.sourceCounts[source] ?? 0) > 0).map((source) => {
-                  const label = sourceLabel(source);
-                  return (
-                    <button
-                      key={source}
-                      type="button"
-                      className={`admin-tags-filter-tab ${filterSource === source ? "is-active" : ""}`}
-                      onClick={() => setFilterSource(source)}
-                      aria-label={label}
-                    >
-                      <span className="admin-tags-filter-tab__text">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
+            {stats.total > 0 && (
+              <aside className="admin-tags-filter-panel" aria-label="标签分类">
+                <div className="admin-tags-filter-tabs">
+                  <button
+                    type="button"
+                    className={`admin-tags-filter-tab ${filterSource === "all" ? "is-active" : ""}`}
+                    onClick={() => setFilterSource("all")}
+                    aria-label="全部"
+                  >
+                    <span className="admin-tags-filter-tab__text">全部</span>
+                  </button>
+                  {TAG_SOURCE_FILTERS.filter((source) => (stats.sourceCounts[source] ?? 0) > 0).map((source) => {
+                    const label = sourceLabel(source);
+                    return (
+                      <button
+                        key={source}
+                        type="button"
+                        className={`admin-tags-filter-tab ${filterSource === source ? "is-active" : ""}`}
+                        onClick={() => setFilterSource(source)}
+                        aria-label={label}
+                      >
+                        <span className="admin-tags-filter-tab__text">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
 
             {!selectMode && (
               <div className="admin-tags-toolbar-actions" data-admin-floating-actions>

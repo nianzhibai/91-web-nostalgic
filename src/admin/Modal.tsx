@@ -55,6 +55,8 @@ export function Modal({
       if (!dialog || !isTopDialog(dialog)) return;
 
       if (e.key === "Escape") {
+        // A popup inside the dialog, such as an open select, already consumed this key.
+        if (e.defaultPrevented) return;
         e.preventDefault();
         onCloseRef.current();
         return;

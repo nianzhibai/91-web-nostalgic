@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { Select } from "@/components/Select";
 import { DriveQRLogin, supportsDriveQRLogin } from "./DriveQRLogin";
 import {
   FormState,
@@ -223,21 +224,12 @@ export function DriveForm({
                     <label htmlFor={`${idPrefix}-credential-${f.key}`}>
                       {f.label}
                     </label>
-                    <div className="admin-form-select-wrap">
-                      <select
-                        id={`${idPrefix}-credential-${f.key}`}
-                        className="admin-form-select"
-                        value={form.creds[f.key] ?? f.defaultValue ?? ""}
-                        onChange={(e) => setCred(f.key, e.target.value)}
-                      >
-                        {(f.options ?? []).map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={15} className="admin-form-select__icon" aria-hidden="true" />
-                    </div>
+                    <Select
+                      id={`${idPrefix}-credential-${f.key}`}
+                      value={form.creds[f.key] ?? f.defaultValue ?? ""}
+                      onValueChange={(value) => setCred(f.key, value)}
+                      options={f.options ?? []}
+                    />
                   </>
                 ) : (
                   <>

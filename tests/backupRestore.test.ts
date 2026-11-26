@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const layout = readFileSync(
@@ -19,7 +20,7 @@ const sha256 = readFileSync(
   new URL("../src/lib/sha256.ts", import.meta.url),
   "utf8"
 );
-const api = readFileSync(new URL("../node_modules/@91/client/src/admin.ts", import.meta.url), "utf8");
+const api = readAdminSDKSource();
 
 const viteConfig = readFileSync(
   new URL("../vite.config.ts", import.meta.url),
@@ -338,7 +339,7 @@ test("backup upload card keeps one server and one local entry action", () => {
 
 test("backup long operations render phase-driven task checklists", () => {
   assert.match(api, /export type BackupOperationProgress/);
-  assert.match(api, /restoreProgress\?: BackupOperationProgress/);
+  assert.match(api, /restoreProgress\?: (?:BackupOperationProgress|Schemas\["backupOperationProgress"\])/);
   assert.match(page, /function BackupOperationChecklist/);
   assert.match(page, /upload\?\.progress\?\.phase/);
   assert.match(page, /data\?\.restoreProgress/);

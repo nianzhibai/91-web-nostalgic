@@ -34,6 +34,44 @@ for (const name of [
   });
 }
 
+// Radix primitives (the shared Select) check element and fragment classes,
+// read computed styles, and measure and scroll their popups. Expose what jsdom
+// implements and stub the layout APIs it does not.
+for (const name of Object.getOwnPropertyNames(dom.window)) {
+  if (/^(?:HTML\w*Element|Element|DocumentFragment|Text|ShadowRoot)$/.test(name) && !(name in globalThis)) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: dom.window[name as keyof typeof dom.window],
+      writable: true,
+    });
+  }
+}
+for (const name of ["getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+  if (!(name in globalThis)) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: dom.window[name].bind(dom.window),
+      writable: true,
+    });
+  }
+}
+const elementPrototype = dom.window.HTMLElement.prototype;
+elementPrototype.scrollIntoView ??= () => {};
+elementPrototype.hasPointerCapture ??= () => false;
+elementPrototype.releasePointerCapture ??= () => {};
+dom.window.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+if (!("ResizeObserver" in globalThis)) {
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: dom.window.ResizeObserver,
+    writable: true,
+  });
+}
+
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,
   value: true,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 
 const adminCss = readFileSync(
   new URL("../src/styles/admin.css", import.meta.url),
@@ -50,10 +51,7 @@ const drivesPageLoadingSource = readFileSync(
   new URL("../src/admin/DrivesPageLoading.tsx", import.meta.url),
   "utf8"
 );
-const apiSource = readFileSync(
-  new URL("../node_modules/@91/client/src/admin.ts", import.meta.url),
-  "utf8"
-);
+const apiSource = readAdminSDKSource();
 
 function ruleBody(css: string, selector: string): string {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -160,8 +158,6 @@ test("mobile user management cards keep identity, metadata, and actions separate
   const userStatusDot = ruleBody(css, ".admin-users-table:not(.admin-drives-table) .admin-status::before");
   const actionRow = ruleBody(css, ".admin-users-table__action-row");
   const createUserModal = ruleBody(adminCss, ".admin-modal.admin-modal--user-create");
-  const createUserSelect = ruleBody(adminCss, ".admin-modal--user-create .admin-form-select");
-  const createUserSelectIcon = ruleBody(adminCss, ".admin-modal--user-create .admin-form-select__icon");
   const passwordResetModal = ruleBody(adminCss, ".admin-modal.admin-modal--password-reset");
   const ipIdentity = ruleBody(css, ".admin-banned-ips-table:not(.admin-drives-table) .admin-banned-ips-table__ip");
   const ipReason = ruleBodyByContains(css, ".admin-banned-ips-table:not(.admin-drives-table) .admin-banned-ips-table__reason");
@@ -175,9 +171,7 @@ test("mobile user management cards keep identity, metadata, and actions separate
   assert.doesNotMatch(usersPageSource, /admin-users-table__id/);
   assert.match(usersPageSource, /title="创建用户"[\s\S]*?className="admin-modal--user-create"/);
   assert.match(createUserModal, /width\s*:\s*min\(380px,\s*100%\)/);
-  assert.match(usersPageSource, /className="admin-form-select"[\s\S]*?<ChevronDown size=\{15\} className="admin-form-select__icon"/);
-  assert.match(createUserSelect, /padding-right\s*:\s*44px/);
-  assert.match(createUserSelectIcon, /right\s*:\s*15px/);
+  assert.match(usersPageSource, /<label htmlFor="admin-create-role">角色<\/label>[\s\S]*?<Select[\s\S]*?id="admin-create-role"/);
   assert.match(usersPageSource, /title="重置密码"[\s\S]*?className="admin-modal--password-reset"/);
   assert.match(usersPageSource, /import \{ PasswordInput \} from "\.\/PasswordInput"/);
   assert.match(usersPageSource, /<PasswordInput[\s\S]*?value=\{createPassword\}/);
@@ -748,17 +742,15 @@ test("blacklist source deletion reports tombstones skipped after restore", () =>
   assert.match(videosPageSource, /status\.skipped > 0[\s\S]*?跳过 \$\{status\.skipped\}/);
 });
 
-test("blacklist duplicate reason renders as a compact pill", () => {
+test("blacklist reasons render as compact pills without merged duplicates", () => {
   const pill = ruleBody(adminCss, ".admin-blacklist-reason-pill");
 
-  assert.match(videosPageSource, /admin-blacklist-reason-pill/);
-  assert.match(videosPageSource, /<span className="admin-blacklist-reason-pill">重复<\/span>/);
-  assert.match(videosPageSource, /v\.canonicalVideoId/);
-  assert.match(videosPageSource, /查看保留视频/);
-  assert.doesNotMatch(videosPageSource, /保留视频不可用/);
-  assert.doesNotMatch(videosPageSource, /admin-blacklist-canonical-btn/);
-  assert.doesNotMatch(videosPageSource, /<ExternalLink[\s\S]*?查看保留视频/);
-  assert.match(videosPageSource, /className="admin-btn"[\s\S]*?查看保留视频/);
+  assert.match(videosPageSource, /<span className="admin-blacklist-reason-pill">源文件已删<\/span>/);
+  assert.match(videosPageSource, /<span className="admin-blacklist-reason-pill">同内容拦截<\/span>/);
+  // Merged duplicates moved out of the blacklist into their own view.
+  assert.doesNotMatch(videosPageSource, /reason === "duplicate"/);
+  assert.doesNotMatch(videosPageSource, /<span className="admin-blacklist-reason-pill">重复<\/span>/);
+  assert.doesNotMatch(videosPageSource, /v\.canonicalVideoId/);
   assert.match(pill, /white-space\s*:\s*nowrap/);
   assert.doesNotMatch(adminCss, /admin-blacklist-canonical-btn/);
 });
@@ -1048,7 +1040,7 @@ test("drive list loading uses a local card-grid skeleton", () => {
   assert.match(drivesPageLoadingSource, /const DRIVE_LIST_SKELETON_COUNT = 6/);
   assert.match(
     drivesPageLoadingSource,
-    /className="admin-drives-grid admin-drives-grid--skeleton"[\s\S]*?aria-busy="true"[\s\S]*?admin-drive-card-skeleton admin-card-skeleton-surface/
+    /className="admin-drives-grid admin-drives-grid--skeleton admin-skeleton-deferred"[\s\S]*?aria-busy="true"[\s\S]*?admin-drive-card-skeleton admin-card-skeleton-surface/
   );
   assert.match(
     drivesPageSource,
@@ -1065,6 +1057,24 @@ test("drive list loading uses a local card-grid skeleton", () => {
   );
 });
 
+test("admin list placeholders only appear when a load is slow", () => {
+  assert.match(
+    ruleBody(adminCss, ".admin-skeleton-deferred"),
+    /animation\s*:\s*admin-skeleton-reveal [^;]*300ms both/
+  );
+  assert.match(adminCss, /@keyframes admin-skeleton-reveal\s*\{\s*from\s*\{\s*opacity:\s*0;/);
+  for (const [name, source] of [
+    ["crawlers", crawlersPageLoadingSource],
+    ["drives", drivesPageLoadingSource],
+    ["videos", videosPageSource],
+  ] as const) {
+    assert.match(source, /--skeleton admin-skeleton-deferred"/, `${name} list skeleton should defer`);
+  }
+  // The drive detail loading view carries the real header and back button, so it must render at once.
+  const detailLoading = drivesPageLoadingSource.slice(drivesPageLoadingSource.indexOf("export function DriveDetailLoading"));
+  assert.doesNotMatch(detailLoading, /admin-skeleton-deferred/);
+});
+
 test("crawler loading keeps the real page structure and skeletonizes only crawler cards", () => {
   const skeleton = ruleBody(adminCss, ".admin-crawler-card-skeleton");
 
@@ -1077,7 +1087,7 @@ test("crawler loading keeps the real page structure and skeletonizes only crawle
   assert.doesNotMatch(crawlersPageSource, /CrawlerListControlsPlaceholder/);
   assert.match(
     crawlersPageLoadingSource,
-    /className="admin-crawler-table admin-crawler-table--skeleton"[\s\S]*?role="status"[\s\S]*?aria-busy="true"[\s\S]*?admin-crawler-card-skeleton admin-card-skeleton-surface/
+    /className="admin-crawler-table admin-crawler-table--skeleton admin-skeleton-deferred"[\s\S]*?role="status"[\s\S]*?aria-busy="true"[\s\S]*?admin-crawler-card-skeleton admin-card-skeleton-surface/
   );
   assert.match(
     crawlersPageSource,
@@ -1086,6 +1096,7 @@ test("crawler loading keeps the real page structure and skeletonizes only crawle
   assert.doesNotMatch(crawlersPageSource, /togglingTeasers/);
   assert.doesNotMatch(crawlersPageSource, /AdminLoading/);
   assert.match(skeleton, /height\s*:\s*64px/);
+
 });
 
 test("drive detail loading renders the real page shell without animated placeholders", () => {
@@ -1201,9 +1212,10 @@ test("video edit modal stays focused on common metadata", () => {
   assert.doesNotMatch(videosPageSource, /thumbnail:\s*thumbnail\.trim\(\)/);
   assert.doesNotMatch(videosPageSource, /quality:\s*quality\.trim\(\)/);
   assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-title`\}[\s\S]*?value=\{video\.title\}[\s\S]*?readOnly/);
-  assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-author`\}[\s\S]*?value=\{video\.author \?\? ""\}[\s\S]*?readOnly/);
+  assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-author`\}[\s\S]*?value=\{author\}[\s\S]*?onChange=/);
   assert.doesNotMatch(editModalSource, /title:\s*title\.trim\(\)/);
-  assert.doesNotMatch(editModalSource, /author:\s*author\.trim\(\)/);
+  assert.match(editModalSource, /if \(authorChanged\) payload\.author = trimmedAuthor;/);
+  assert.match(editModalSource, /if \(tagsChanged\) payload\.tags = selectedTags;/);
   assert.doesNotMatch(editModalSource, /video-description|video-duration|技术信息（排查用）|内部视频 ID|网盘文件 ID/);
   assert.doesNotMatch(editModalSource, /const \[description, setDescription\]|const \[durationSec, setDurationSec\]/);
   assert.doesNotMatch(editModalSource, /description,|durationSeconds:/);

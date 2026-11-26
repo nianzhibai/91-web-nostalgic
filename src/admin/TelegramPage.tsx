@@ -14,6 +14,7 @@ import * as api from "./api";
 import { AdminPagination } from "./AdminPagination";
 import { useAdminRouteActive } from "./AdminRouteCache";
 import { useToast } from "@/components/ToastContext";
+import { Select } from "@/components/Select";
 import { formatBytes } from "./storageFormat";
 import { importStageLabel } from "./telegram/config";
 import { useTelegramAvailability } from "./telegram/useTelegramAvailability";
@@ -211,25 +212,21 @@ function TelegramWorkspace() {
           <h3 id="tg-jobs">
             <History size={16} aria-hidden="true" />最近导入
           </h3>
-          <select
+          <Select
+            size="sm"
             aria-label="任务状态"
             value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
+            onValueChange={(next) => {
+              setFilter(next);
               setPage(1);
             }}
-          >
-            <option value="">全部状态</option>
-            {Object.entries({
-              active: "处理中",
-              completed: "已保存",
-              failed: "失败",
-            }).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "全部状态" },
+              { value: "active", label: "处理中" },
+              { value: "completed", label: "已保存" },
+              { value: "failed", label: "失败" },
+            ]}
+          />
         </div>
         {loading ? (
           <p className="tg-empty" role="status">

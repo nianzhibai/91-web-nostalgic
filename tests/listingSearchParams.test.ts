@@ -14,6 +14,10 @@ test("listing sort is restored from the URL after returning from a video", () =>
   assert.equal(readListingSort(new URLSearchParams("sort=latest")), "latest");
   assert.equal(readListingSort(new URLSearchParams("sort=recent")), "recent");
   assert.equal(readListingSort(new URLSearchParams("sort=hot")), "hot");
+  assert.equal(readListingSort(new URLSearchParams("sort=relevance")), "hot");
+  assert.equal(readListingSort(new URLSearchParams("q=舞蹈")), "relevance");
+  assert.equal(readListingSort(new URLSearchParams("q=舞蹈&sort=relevance")), "relevance");
+  assert.equal(readListingSort(new URLSearchParams("q=舞蹈&sort=hot")), "hot");
   assert.equal(readListingSort(new URLSearchParams("sort=unknown")), "hot");
   assert.equal(readListingSort(new URLSearchParams()), "hot");
 });
@@ -96,6 +100,13 @@ test("normalizing a listing URL removes retired controls and preserves filters",
 });
 
 test("listing sort URL updates preserve filters and omit the default", () => {
+  const withoutKeyword = new URLSearchParams("tag=推荐");
+  const latestNoKeyword = withListingSort(withoutKeyword, "latest");
+  assert.equal(latestNoKeyword.get("tag"), "推荐");
+  assert.equal(latestNoKeyword.get("sort"), "latest");
+  assert.equal(withListingSort(latestNoKeyword, "hot").get("sort"), null);
+  assert.equal(withListingSort(latestNoKeyword, "relevance").get("sort"), null);
+
   const original = new URLSearchParams("q=舞蹈&tag=推荐");
 
   const latest = withListingSort(original, "latest");
@@ -107,5 +118,10 @@ test("listing sort URL updates preserve filters and omit the default", () => {
   const hot = withListingSort(latest, "hot");
   assert.equal(hot.get("q"), "舞蹈");
   assert.equal(hot.get("tag"), "推荐");
-  assert.equal(hot.get("sort"), null);
+  assert.equal(hot.get("sort"), "hot");
+
+  const relevance = withListingSort(hot, "relevance");
+  assert.equal(relevance.get("q"), "舞蹈");
+  assert.equal(relevance.get("tag"), "推荐");
+  assert.equal(relevance.get("sort"), null);
 });
