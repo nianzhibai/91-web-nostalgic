@@ -358,6 +358,11 @@ export type ShortsSwipePagerHost = {
    * 取消时传入 cancel，页面应丢弃拖动期间的观测结果。
    */
   onGestureActiveChange?: (active: boolean, endReason?: ShortsPagerGestureEnd) => void;
+  /**
+   * 翻页器在 settleTo 决定落点目标屏时同步通知最终索引，作为启用自定义
+   * 翻页器时的单一活跃屏真相源（不再绕回异步 IntersectionObserver）。
+   */
+  onActiveIndexCommit?: (index: number) => void;
 };
 
 /**
@@ -513,6 +518,12 @@ export function createShortsSwipePager(host: ShortsSwipePagerHost) {
     );
 
     setScrollTop(targetTop);
+    if (target) {
+      const committedIndex = Number(target.dataset.index ?? -1);
+      if (Number.isInteger(committedIndex) && committedIndex >= 0) {
+        host.onActiveIndexCommit?.(committedIndex);
+      }
+    }
     // 浏览器可能夹取实际落点，按真正生效的值算补偿量，画面才不会跳。
     const compensation = live + (getScrollTop() - from);
 
@@ -1005,6 +1016,11 @@ export type ShortsSwipePagerOptions = {
   usesDocumentScroll: boolean;
   getAnchorSlide: () => HTMLElement | null;
   onGestureActiveChange?: (active: boolean, endReason?: ShortsPagerGestureEnd) => void;
+  /**
+   * 翻页器在 settleTo 决定落点目标屏时同步通知最终索引，作为启用自定义
+   * 翻页器时的单一活跃屏真相源（不再绕回异步 IntersectionObserver）。
+   */
+  onActiveIndexCommit?: (index: number) => void;
 };
 
 /**
@@ -1033,6 +1049,8 @@ export function useShortsSwipePager(options: ShortsSwipePagerOptions) {
       getAnchorSlide: () => optionsRef.current.getAnchorSlide(),
       onGestureActiveChange: (active, endReason) =>
         optionsRef.current.onGestureActiveChange?.(active, endReason),
+      onActiveIndexCommit: (index) =>
+        optionsRef.current.onActiveIndexCommit?.(index),
     });
     pagerRef.current = pager;
     return () => {

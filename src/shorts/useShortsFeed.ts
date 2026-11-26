@@ -25,7 +25,8 @@ const SHORTS_FEED_SAVE_DELAY_MS = 500;
 export function useShortsFeed(
   activeIndex: number,
   onQueueReset: () => void,
-  mode: ShortsFeedMode = "recommend"
+  mode: ShortsFeedMode = "recommend",
+  visitId?: string
 ) {
   // 已加入页面的视频队列（按出现顺序）
   const [items, setItems] = useState<QueuedShortsItem[]>([]);
@@ -112,7 +113,10 @@ export function useShortsFeed(
         feed: requestFeedRef.current,
         count: hasLoadedBatchRef.current ? BATCH_SIZE : INITIAL_BATCH_SIZE,
         fetchNext: (token, cursor, count) =>
-          fetchShortsNext(token, cursor, count, mode, { signal: controller.signal }),
+          fetchShortsNext(token, cursor, count, mode, {
+            signal: controller.signal,
+            visitId,
+          }),
         isFeedExpiredError: (error) => error instanceof ShortsFeedExpiredError,
         commitFeed: (feed, event) => {
           if (generation !== requestGenerationRef.current) return;
@@ -155,7 +159,7 @@ export function useShortsFeed(
         setLoading(false);
       }
     }
-  }, [cancelPendingPersistedFeed, mode]);
+  }, [cancelPendingPersistedFeed, mode, visitId]);
 
   const trimQueueBefore = useCallback((count: number) => {
     const removeCount = Math.max(0, Math.floor(count));

@@ -18,7 +18,8 @@ export const {
   recordView,
   setLike: setVideoLike,
   setReaction: setVideoVisitReaction,
-  getShorts: fetchShortsNext
+  getShorts: fetchShortsNext,
+  prewarmShorts
 } = client.videos;
 
 // Library management used by the upload, detail and shorts pages.

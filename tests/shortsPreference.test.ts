@@ -2,10 +2,59 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const shortsPageSource = readFileSync(
+const shortsPageOnlySource = readFileSync(
   new URL("../src/pages/ShortsPage.tsx", import.meta.url),
   "utf8"
 );
+const shortsSlideSource = readFileSync(
+  new URL("../src/shorts/ShortsSlide.tsx", import.meta.url),
+  "utf8"
+);
+const shortsPlaybackSource = readFileSync(
+  new URL("../src/shorts/useShortsSlidePlayback.ts", import.meta.url),
+  "utf8"
+);
+const shortsLoopWatchdogSource = readFileSync(
+  new URL("../src/shorts/useShortsLoopWatchdog.ts", import.meta.url),
+  "utf8"
+);
+const shortsOverlaysSource = readFileSync(
+  new URL("../src/shorts/ShortsSlideOverlays.tsx", import.meta.url),
+  "utf8"
+);
+const shortsProgressBarSource = readFileSync(
+  new URL("../src/shorts/ShortsSlideProgressBar.tsx", import.meta.url),
+  "utf8"
+);
+const shortsActionRailSource = readFileSync(
+  new URL("../src/shorts/ShortsSlideActionRail.tsx", import.meta.url),
+  "utf8"
+);
+const shortsViewTrackerSource = readFileSync(
+  new URL("../src/shorts/useShortsViewTracker.ts", import.meta.url),
+  "utf8"
+);
+const shortsFormatSource = readFileSync(
+  new URL("../src/shorts/shortsFormat.ts", import.meta.url),
+  "utf8"
+);
+const playerPoolSource = readFileSync(
+  new URL("../node_modules/@91/client/src/shorts/playerPool.ts", import.meta.url),
+  "utf8"
+);
+const shortsPageSource = [
+  shortsPageOnlySource,
+  shortsSlideSource,
+  shortsPlaybackSource,
+  shortsLoopWatchdogSource,
+  shortsOverlaysSource,
+  shortsProgressBarSource,
+  shortsActionRailSource,
+  shortsViewTrackerSource,
+  shortsFormatSource,
+  playerPoolSource,
+].join("\n");
+
 const shortsCssSource = readFileSync(
   new URL("../src/styles/shorts.css", import.meta.url),
   "utf8"
@@ -14,16 +63,18 @@ const videosDataSource = readFileSync(
   new URL("../node_modules/@91/client/src/videos.ts", import.meta.url),
   "utf8"
 );
-const shortsItemSource = /  ShortsItemDTO: \{[^}]*\}/.exec(readFileSync(
-  new URL("../node_modules/@91/client/src/contract.ts", import.meta.url),
-  "utf8"
-))![0];
+const shortsItemSource = /  ShortsItemDTO: \{[^}]*\}/.exec(
+  readFileSync(
+    new URL("../node_modules/@91/client/src/contract.ts", import.meta.url),
+    "utf8"
+  )
+)![0];
 const shareClipboardSource = readFileSync(
   new URL("../src/lib/videoShareClipboard.ts", import.meta.url),
   "utf8"
 );
 const shortsFeedSource = readFileSync(
-  new URL("../src/shorts/shortsFeed.ts", import.meta.url),
+  new URL("../node_modules/@91/client/src/shorts/feed.ts", import.meta.url),
   "utf8"
 );
 const useShortsFeedSource = readFileSync(
@@ -31,7 +82,7 @@ const useShortsFeedSource = readFileSync(
   "utf8"
 );
 const mediaBufferSource = readFileSync(
-  new URL("../src/shorts/mediaBuffer.ts", import.meta.url),
+  new URL("../node_modules/@91/client/src/shorts/mediaBuffer.ts", import.meta.url),
   "utf8"
 );
 const shortsPlatformSource = readFileSync(
@@ -56,36 +107,45 @@ test("shorts does not keep recommendation preference from likes or watch time", 
   assert.doesNotMatch(shortsPageSource, /onPreferenceReady/);
   assert.doesNotMatch(shortsPageSource, /preferredFromVideoId/);
   assert.doesNotMatch(videosDataSource, /preferredFromVideoId/);
-  // feed 层同样不允许偷偷记录偏好画像
   assert.doesNotMatch(shortsFeedSource + useShortsFeedSource, /preferred|watchTime|seenIds/i);
 
-  const match = /const handleLikeToggle[\s\S]*?const hasLiked/.exec(
-    shortsPageSource
-  );
+  const match = /const handleLikeToggle[\s\S]*?const hasLiked/.exec(shortsPageOnlySource);
   assert.ok(match, "handleLikeToggle block should be present");
-
   assert.doesNotMatch(match[0], /preferred/i);
+  assert.match(match[0], /setVideoVisitReaction\(/);
   assert.doesNotMatch(videosDataSource, /JSON\.stringify\(\{ seenIds, count \}\)/);
-  assert.match(videosDataSource, /const params = new URLSearchParams\(\{\s*cursor: String\(cursor\),\s*count: String\(count\),/);
+  assert.match(
+    videosDataSource,
+    /const params = new URLSearchParams\(\{\s*cursor: String\(cursor\),\s*count: String\(count\),/
+  );
   assert.match(videosDataSource, /read<ShortsNextResponse>\(\s*`\/api\/shorts\/next\?/);
 });
 
+test("shorts uses idempotent reactions, rolling prewarm and non-blocking view tracking", () => {
+  assert.match(shortsItemSource, /reaction\?:/);
+  assert.match(shortsPageOnlySource, /const \[visitId\] = useState\(loadOrCreateShortsVisitId\);/);
+  assert.match(shortsPageOnlySource, /useShortsFeed\(\s*activeIndex,\s*handleQueueReset,\s*mode,\s*visitId\s*\)/);
+  assert.match(shortsPageOnlySource, /prewarmShorts\(upcoming,/);
+  assert.match(shortsSlideSource, /useShortsViewTracker\(/);
+  assert.match(shortsViewTrackerSource, /void recordView\(videoId\)/);
+});
+
 test("shorts progress dragging uses immediate pointer state", () => {
-  assert.match(shortsPageSource, /const scrubbingRef = useRef\(false\)/);
+  assert.match(shortsPlaybackSource, /const scrubbingRef = useRef\(false\)/);
   assert.match(slideGesturesSource, /scrubbingRef\.current = true;/);
   assert.match(slideGesturesSource, /if \(!options\.scrubbingRef\.current\) return;/);
   assert.doesNotMatch(shortsPageSource + slideGesturesSource, /if \(!scrubbing\) return;/);
-  assert.match(shortsPageSource, /function getSeekDuration/);
-  assert.match(shortsPageSource, /onLostPointerCapture=\{handleProgressPointerEnd\}/);
+  assert.match(shortsPlaybackSource, /function getSeekDuration/);
+  assert.match(shortsProgressBarSource, /onLostPointerCapture=\{onPointerEnd\}/);
 });
 
 test("mobile shorts scrubbing time is shown at the top", () => {
   assert.match(
-    shortsPageSource,
-    /\{scrubbing &&\s*!playbackFailure &&\s*isActive &&\s*shouldLoad &&\s*!isMarkedHidden && \(\s*<div\s*ref=\{progressTimeRef\}\s*className="shorts-slide__progress-time"\s*aria-live="polite"\s*>\s*\{formatClock\(currentTimeRef\.current\)\} \/ \{formatClock\(duration\)\}/
+    shortsProgressBarSource,
+    /\{scrubbing && \(\s*<div\s*ref=\{progressTimeRef\}\s*className="shorts-slide__progress-time"\s*aria-live="polite"\s*>\s*\{formatClock\(currentTimeRef\.current\)\} \/ \{formatClock\(duration\)\}/
   );
   assert.doesNotMatch(
-    shortsPageSource,
+    shortsProgressBarSource,
     /className=\{`shorts-slide__progress[\s\S]*?<div className="shorts-slide__progress-time"/
   );
   assert.match(
@@ -96,21 +156,21 @@ test("mobile shorts scrubbing time is shown at the top", () => {
 
 test("mobile shorts title stays plain text without creating a gesture dead zone", () => {
   assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /<h2\s+className="shorts-slide__title"[^>]*>\s*\{item\.title\}\s*<\/h2>/
   );
-  assert.match(shortsPageSource, /<div className="shorts-slide__overlay">/);
+  assert.match(shortsSlideSource, /<div className="shorts-slide__overlay">/);
   assert.doesNotMatch(shortsPageSource, /shorts-slide__title-link/);
   assert.doesNotMatch(shortsCssSource, /\.shorts-slide__overlay \* \{/);
 });
 
 test("the shorts drive badge is the only video detail link", () => {
   assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /const detailPath = `\/video\/\$\{encodeURIComponent\(item\.id\)\}`;/
   );
   assert.match(
-    shortsPageSource,
+    shortsActionRailSource,
     /<Link\s+to=\{detailPath\}\s+className="shorts-drive-badge"[\s\S]*?aria-label="来源"/
   );
   assert.doesNotMatch(shortsPageSource, /shorts-slide__detail|<Info\b|>查看详情</);
@@ -130,10 +190,7 @@ test("low-height landscape shorts keep actions below the header", () => {
     shortsCssSource,
     /@media \(orientation: landscape\) and \(max-height: 520px\) \{\s*\.shorts-slide__actions \{\s*top: calc\(env\(safe-area-inset-top\) \+ 68px\);\s*bottom: auto;\s*gap: 12px;\s*\}/
   );
-  assert.doesNotMatch(
-    shortsCssSource,
-    /\.shorts-drive-badge\s*\{[^}]*display:\s*none;/s
-  );
+  assert.doesNotMatch(shortsCssSource, /\.shorts-drive-badge\s*\{[^}]*display:\s*none;/s);
   assert.match(
     shortsCssSource,
     /padding: env\(safe-area-inset-top\)\s*calc\(16px \+ env\(safe-area-inset-right\)\) 0\s*calc\(16px \+ env\(safe-area-inset-left\)\);/
@@ -144,82 +201,67 @@ test("shorts media seek is throttled and commits the final position", () => {
   assert.match(slideGesturesSource, /export const SHORTS_MEDIA_SEEK_INTERVAL_MS = 80;/);
   assert.match(slideGesturesSource, /video\.fastSeek\(time\);/);
   assert.match(slideGesturesSource, /flushMediaSeek\(video, time\);/);
-  // 手势序列（单/双击、长按、拖动）的行为覆盖见 shortsSurfaceGestures.test.ts。
 });
 
-test("shorts progress listeners rebind when deferred videos mount", () => {
-  assert.match(
-    shortsPageSource,
-    /VIDEO_WINDOW_SIZE 会让窗口外的 slide 先以海报占位/
-  );
-  assert.match(
-    shortsPageSource,
-    /if \(!shouldMount\) \{\s*updateDuration\(0\);\s*updateCurrentTime\(0\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /getVideoElement,[\s\S]*?shouldLoad,[\s\S]*?shouldMount,[\s\S]*?usesSharedVideo,[\s\S]*?\]\);/
-  );
+test("shorts progress listeners bind cleanly to active pooled videos", () => {
+  assert.match(shortsPageOnlySource, /playerPoolRef\.current\?\.syncActive\(/);
+  assert.match(shortsPlaybackSource, /if \(!isActive\) return;\s*const video = getVideoElement\(\);/);
+  assert.match(shortsPlaybackSource, /getVideoElement,\s*isActive,\s*isPausedByUser,\s*item\.id,/);
 });
 
 test("shorts paused overlay follows native video playback events", () => {
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const handlePlay = \(\) => \{[\s\S]*?if \(isPausedByUser\(\)\) \{[\s\S]*?video\.pause\(\);[\s\S]*?setPaused\(true\);[\s\S]*?return;[\s\S]*?setPaused\(false\);/
   );
   assert.match(
-    shortsPageSource,
-    /const handlePause = \(\) => \{[\s\S]*?if \(!isActive \|\| video\.ended\) return;[\s\S]*?setPaused\(true\);[\s\S]*?setIsBuffering\(false\);/
+    shortsPlaybackSource,
+    /const handlePause = \(\) => \{[\s\S]*?if \(video\.ended\) return;[\s\S]*?setPaused\(true\);[\s\S]*?setIsBuffering\(false\);/
   );
-  assert.match(shortsPageSource, /video\.addEventListener\("play", handlePlay\);/);
-  assert.match(shortsPageSource, /video\.addEventListener\("pause", handlePause\);/);
-  assert.match(shortsPageSource, /video\.removeEventListener\("play", handlePlay\);/);
-  assert.match(shortsPageSource, /video\.removeEventListener\("pause", handlePause\);/);
+  assert.match(shortsPlaybackSource, /video\.addEventListener\("play", handlePlay\);/);
+  assert.match(shortsPlaybackSource, /video\.addEventListener\("pause", handlePause\);/);
+  assert.match(shortsPlaybackSource, /video\.removeEventListener\("play", handlePlay\);/);
+  assert.match(shortsPlaybackSource, /video\.removeEventListener\("pause", handlePause\);/);
 });
 
 test("shorts preserves a user pause while the active video is still loading", () => {
-  assert.match(shortsPageSource, /const userPausedIndexRef = useRef<number \| null>\(null\);/);
-  assert.match(shortsPageSource, /const setUserPausedForIndex = useCallback/);
+  assert.match(shortsPageOnlySource, /const userPausedIndexRef = useRef<number \| null>\(null\);/);
+  assert.match(shortsPageOnlySource, /const setUserPausedForIndex = useCallback/);
+  assert.match(shortsPlaybackSource, /const canContinue = \(\) =>[\s\S]*?!isPausedByUser\(\);/);
   assert.match(
-    shortsPageSource,
-    /const canContinue = \(\) =>[\s\S]*?!isPausedByUser\(\);/
-  );
-  // 键盘空格的暂停/恢复语义见 shortsKeyboard.test.ts。
-  assert.match(
-    shortsPageSource,
-    /const shouldResume =\s*isPausedByUser\(\) \|\| \(video\.paused && !isBuffering\);/
+    shortsPlaybackSource,
+    /const shouldResume = isPausedByUser\(\) \|\| \(video\.paused && !isBuffering\);/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /setPausedByUser\(true\);\s*video\.pause\(\);\s*setPaused\(true\);\s*setIsBuffering\(false\);/
   );
   assert.match(
-    shortsPageSource,
-    /const handleCanPlay = \(\) => \{[\s\S]*?if \(isActive && isPausedByUser\(\)\) \{[\s\S]*?video\.pause\(\);[\s\S]*?setPaused\(true\);[\s\S]*?return;/
+    shortsPlaybackSource,
+    /const handleCanPlay = \(\) => \{[\s\S]*?if \(isPausedByUser\(\)\) \{[\s\S]*?video\.pause\(\);[\s\S]*?setPaused\(true\);[\s\S]*?return;/
   );
 });
 
 test("shorts retries interrupted active playback and exposes rejected autoplay", () => {
-  assert.match(shortsPageSource, /const attemptPlay = \(\) => \{/);
-  assert.match(shortsPageSource, /playWithAudioFallback\(video, canContinue\)\.catch/);
+  assert.match(shortsPlaybackSource, /const attemptPlay = \(\) => \{/);
+  assert.match(shortsPlaybackSource, /playWithAudioFallback\(video, canContinue\)\.catch/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /errorName === "AbortError" && retryCount < 2[\s\S]*?window\.setTimeout\(attemptPlay, retryCount \* 120\)/
   );
-  assert.match(shortsPageSource, /video\.addEventListener\("loadeddata", retryWhenReady\);/);
-  assert.match(shortsPageSource, /video\.addEventListener\("canplay", retryWhenReady\);/);
+  assert.match(shortsPlaybackSource, /video\.addEventListener\("loadeddata", retryWhenReady\);/);
+  assert.match(shortsPlaybackSource, /video\.addEventListener\("canplay", retryWhenReady\);/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const markPlayBlocked = \(\) => \{[\s\S]*?setIsBuffering\(false\);[\s\S]*?setPaused\(true\);/
   );
-  assert.match(shortsPageSource, /autoPlay=\{isActive\}/);
-  // \u81ea\u52a8\u64ad\u653e\u88ab\u62d2\u540e\u7684\u9996\u6b21\u70b9\u51fb\uff1a\u5224\u5b9a\u4e0e\u6062\u590d\u5728 slide\uff0c\u5206\u53d1\u65f6\u5e8f\u5728\u624b\u52bf hook
+  assert.match(playerPoolSource, /video\.autoplay = true;/);
   assert.match(
-    shortsPageSource,
-    /function shouldResumeImmediatelyOnClick\(\) \{[\s\S]*?video\?\.paused && !isBuffering && !playbackFailure &&\s*!isPausedByUser\(\)/
+    shortsPlaybackSource,
+    /function shouldResumeImmediately\(\) \{[\s\S]*?video\?\.paused && !isBuffering && !playbackFailure && !isPausedByUser\(\)/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /function handleImmediateResume\(\) \{[\s\S]*?video\.play\(\)\.catch/
   );
   assert.match(
@@ -230,65 +272,52 @@ test("shorts retries interrupted active playback and exposes rejected autoplay",
 
 test("shorts exposes media failures separately from pause and retries in place", () => {
   assert.match(
-    shortsPageSource,
-    /type ShortsPlaybackFailure =\s*\| "media-error"\s*\| "play-rejected"\s*\| "loop-restart";/
+    shortsOverlaysSource,
+    /export type ShortsPlaybackFailure =\s*\| "media-error"\s*\| "play-rejected"\s*\| "loop-restart";/
   );
   assert.match(
-    shortsPageSource,
-    /const \[playbackFailure, setPlaybackFailure\] =\s*useState<ShortsPlaybackFailure \| null>\(null\);/
+    shortsPlaybackSource,
+    /const \[playbackFailure, setPlaybackFailure\] = useState<ShortsPlaybackFailure \| null>\(null\);/
   );
 
-  const mediaErrorStart = shortsPageSource.indexOf("const handleError = () => {");
-  const mediaErrorEnd = shortsPageSource.indexOf(
-    "function syncActivePreloadReadiness",
-    mediaErrorStart
-  );
+  const mediaErrorStart = shortsPlaybackSource.indexOf("const handleError = () => {");
+  const mediaErrorEnd = shortsPlaybackSource.indexOf("handleLoaded();", mediaErrorStart);
   assert.ok(mediaErrorStart >= 0 && mediaErrorEnd > mediaErrorStart);
-  const mediaErrorBlock = shortsPageSource.slice(mediaErrorStart, mediaErrorEnd);
+  const mediaErrorBlock = shortsPlaybackSource.slice(mediaErrorStart, mediaErrorEnd);
   assert.match(mediaErrorBlock, /exposePlaybackFailure\("media-error"\);/);
   assert.doesNotMatch(mediaErrorBlock, /setPaused\(true\)/);
 
-  assert.match(shortsPageSource, /exposePlaybackFailure\("play-rejected"\);/);
-  assert.match(shortsPageSource, /exposePlaybackFailure\("loop-restart"\);/);
+  assert.match(shortsPlaybackSource, /exposePlaybackFailure\("play-rejected"\);/);
+  assert.match(shortsLoopWatchdogSource, /exposePlaybackFailure\("loop-restart"\);/);
   assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /\{paused &&\s*!sourceState\?\.processing &&\s*!playbackFailure &&\s*isActive &&\s*!scrubbing &&\s*!isMarkedHidden && \(/
   );
   assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /className="shorts-slide__playback-error"\s*role="alert"[\s\S]*?<div className="shorts-slide__playback-error-title">播放失败<\/div>[\s\S]*?className="shorts-slide__playback-retry"[\s\S]*?>\s*重试播放\s*<\/button>/
   );
   assert.doesNotMatch(shortsPageSource, /视频暂时无法播放|>重新播放</);
   const retryButtonMarkup =
     /<button\s+[^>]*className="shorts-slide__playback-retry"[^>]*>[\s\S]*?<\/button>/.exec(
-      shortsPageSource
+      shortsOverlaysSource
     );
   assert.ok(retryButtonMarkup, "playback retry button should be present");
-  assert.doesNotMatch(
-    retryButtonMarkup[0],
-    /<Play/,
-    "playback retry button should not contain an icon"
-  );
-  assert.doesNotMatch(
-    shortsCssSource,
-    /shorts-slide__playback-error-copy/
-  );
+  assert.doesNotMatch(retryButtonMarkup[0], /<Play/);
+  assert.doesNotMatch(shortsCssSource, /shorts-slide__playback-error-copy/);
 
-  const retryStart = shortsPageSource.indexOf("function handlePlaybackRetry(");
-  const retryEnd = shortsPageSource.indexOf("// 手势输入", retryStart);
+  const retryStart = shortsPlaybackSource.indexOf("function handlePlaybackRetry(");
+  const retryEnd = shortsPlaybackSource.indexOf("function getSeekDuration(", retryStart);
   assert.ok(retryStart >= 0 && retryEnd > retryStart);
-  const retryBlock = shortsPageSource.slice(retryStart, retryEnd);
+  const retryBlock = shortsPlaybackSource.slice(retryStart, retryEnd);
   assert.match(retryBlock, /resetLoopRestartState\(\);/);
   assert.match(retryBlock, /video\.load\(\);/);
   assert.match(retryBlock, /\.play\(\)/);
   assert.match(
-    shortsPageSource,
-    /disabled: !isActive \|\| !shouldLoad \|\| isMarkedHidden \|\| playbackFailure !== null/
+    shortsSlideSource,
+    /disabled: !isActive \|\| isMarkedHidden \|\| playback\.playbackFailure !== null/
   );
-  assert.match(
-    slideGesturesSource,
-    /if \(options\.disabled\) return;/
-  );
+  assert.match(slideGesturesSource, /if \(options\.disabled\) return;/);
   assert.match(
     shortsCssSource,
     /\.shorts-slide__playback-error \{[\s\S]*?width:\s*min\(240px, calc\(100% - 48px\)\);[\s\S]*?z-index: 18;[\s\S]*?backdrop-filter: blur\(14px\);/
@@ -296,7 +325,9 @@ test("shorts exposes media failures separately from pause and retries in place",
 });
 
 test("shorts keyboard play pause does not show a toast", () => {
-  const keyboardBlock = /else if \(e\.key === " "\) \{[\s\S]*?\} else if \(e\.key === "m"/.exec(useShortsKeyboardSource);
+  const keyboardBlock = /else if \(e\.key === " "\) \{[\s\S]*?\} else if \(e\.key === "m"/.exec(
+    useShortsKeyboardSource
+  );
   assert.ok(keyboardBlock, "space key handler should be present");
   assert.doesNotMatch(keyboardBlock[0], /showHud\("播放"|showHud\("暂停"/);
 });
@@ -311,21 +342,17 @@ test("shorts double space likes without toggling playback", () => {
     useShortsKeyboardSource,
     /pendingSpaceTimer = window\.setTimeout\(\(\) => \{[\s\S]*?toggleKeyboardPlayback\(target\);[\s\S]*?SHORTS_KEYBOARD_DOUBLE_SPACE_MS/
   );
-  // 双空格点赞、按 feed key 认人的语义见 shortsKeyboard.test.ts。
+  assert.match(shortsPageOnlySource, /registerKeyboardLikeHandler=\{registerKeyboardLikeHandler\}/);
   assert.match(
-    shortsPageSource,
-    /registerKeyboardLikeHandler=\{registerKeyboardLikeHandler\}/
-  );
-  assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /keyboardLikeHandlerRef\.current = \(\) => \{[\s\S]*?slideRef\.current\?\.getBoundingClientRect\(\);[\s\S]*?handleDoubleClickLike\(slideRect\.width \/ 2, slideRect\.height \/ 2\);/
   );
   assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /registerKeyboardLikeHandler\(itemKey, handleKeyboardLike\);[\s\S]*?registerKeyboardLikeHandler\(itemKey, null\);/
   );
   assert.doesNotMatch(shortsPageSource + useShortsKeyboardSource, /new MouseEvent\("click"/);
-  assert.match(shortsPageSource, /data-shorts-like=""/);
+  assert.match(shortsActionRailSource, /data-shorts-like=""/);
   assert.match(
     useShortsKeyboardSource,
     /window\.removeEventListener\("blur", handleWindowBlur\);[\s\S]*?clearKeyboardSpaceTimer\(\);/
@@ -371,10 +398,7 @@ test("desktop left-key seeking and held right-key playback keep distinct semanti
     useShortsKeyboardSource,
     /SHORTS_KEYBOARD_SEEK_IDLE_COMMIT_MS[\s\S]*?scheduleKeyboardSeekIdleCommit/
   );
-  assert.match(
-    useShortsKeyboardSource,
-    /const SHORTS_KEYBOARD_FAST_PLAYBACK_DELAY_MS = 400;/
-  );
+  assert.match(useShortsKeyboardSource, /const SHORTS_KEYBOARD_FAST_PLAYBACK_DELAY_MS = 400;/);
   assert.match(
     useShortsKeyboardSource,
     /else if \(e\.key === "ArrowRight"\) \{\s*e\.preventDefault\(\);\s*if \(e\.repeat\) return;\s*startKeyboardRightPress\(\);/
@@ -401,7 +425,7 @@ test("desktop left-key seeking and held right-key playback keep distinct semanti
   );
   assert.match(useShortsKeyboardSource, /window\.addEventListener\("keyup", handleKeyUp\);/);
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /className="shorts-keyboard-seek-time" aria-live="polite"[\s\S]*?formatClock\(keyboardSeekPreview\.currentTime\)[\s\S]*?formatClock\(keyboardSeekPreview\.duration\)/
   );
   assert.match(
@@ -409,23 +433,23 @@ test("desktop left-key seeking and held right-key playback keep distinct semanti
     /\.shorts-keyboard-seek-time \{\s*top: calc\(env\(safe-area-inset-top\) \+ 76px\);\s*z-index: 40;/
   );
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /keyboardSeekPreview=\{[\s\S]*?keyboardSeekPreview\?\.itemKey === itemKey[\s\S]*?\? keyboardSeekPreview/
   );
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /keyboardFastPlayback=\{keyboardFastPlaybackKey === itemKey\}/
   );
   assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /\{\(fastActive \|\| keyboardFastPlayback\) && \([\s\S]*?2 倍速播放中/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const writeProgressDisplay = useCallback\([\s\S]*?progressTrackRef\.current\?\.style\.setProperty\("--progress", String\(ratio\)\);/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /useLayoutEffect\(\(\) => \{[\s\S]*?lastKeyboardSeekPreviewTimeRef\.current = keyboardSeekPreview\.currentTime;[\s\S]*?writeProgressDisplay\([\s\S]*?updateCurrentTime\(lastPreviewTime, true\);[\s\S]*?\}, \[keyboardSeekPreview, updateCurrentTime, writeProgressDisplay\]\);/
   );
 });
@@ -438,11 +462,11 @@ test("shorts play pause does not render transient center hud", () => {
   assert.doesNotMatch(shortsCssSource, /\.shorts-slide__hud-pulse/);
   assert.doesNotMatch(shortsCssSource, /@keyframes shorts-hud-pop/);
   assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /\{paused &&\s*!sourceState\?\.processing &&\s*!playbackFailure &&\s*isActive &&\s*!scrubbing &&\s*!isMarkedHidden && \(\s*<div className="shorts-slide__paused"/
   );
   assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /<span className="shorts-slide__paused-icon">[\s\S]*?<Play size=\{22\} fill="currentColor" strokeWidth=\{1\.75\} \/>/
   );
   assert.match(
@@ -460,37 +484,27 @@ test("shorts screen taps do not show the browser tap highlight", () => {
 });
 
 test("shorts hud toast keeps icon and text close together", () => {
-  assert.match(
-    shortsCssSource,
-    /\.shorts-hud-toast\s*\{[\s\S]*gap:\s*4px;/
-  );
+  assert.match(shortsCssSource, /\.shorts-hud-toast\s*\{[\s\S]*gap:\s*4px;/);
 });
 
 test("shorts loading spinner covers video buffering and initial feed loading", () => {
-  assert.match(shortsPageSource, /function ShortsLoadingSpinner/);
-  const spinnerStart = shortsPageSource.indexOf("function ShortsLoadingSpinner");
-  const spinnerEnd = shortsPageSource.indexOf(
-    "function applyVideoMutedState",
-    spinnerStart
-  );
+  assert.match(shortsOverlaysSource, /export function ShortsLoadingSpinner/);
+  const spinnerStart = shortsOverlaysSource.indexOf("export function ShortsLoadingSpinner");
+  const spinnerEnd = shortsOverlaysSource.indexOf("type ShortsSlideOverlaysProps", spinnerStart);
   assert.ok(spinnerStart >= 0 && spinnerEnd > spinnerStart);
-  const spinnerBlock = shortsPageSource.slice(spinnerStart, spinnerEnd);
+  const spinnerBlock = shortsOverlaysSource.slice(spinnerStart, spinnerEnd);
   assert.doesNotMatch(spinnerBlock, /requestAnimationFrame|style\.transform/);
-  assert.match(shortsPageSource, /"--shorts-spinner-size": `\$\{size\}px`/);
+  assert.match(shortsOverlaysSource, /"--shorts-spinner-size": `\$\{size\}px`/);
   assert.match(shortsPageSource, /<ShortsLoadingSpinner size=\{30\} \/>/);
   assert.doesNotMatch(shortsPageSource, /<ShortsLoadingSpinner size=\{16\} \/>/);
   assert.doesNotMatch(shortsPageSource, /加载中…/);
-  assert.match(shortsPageSource, /className="shorts-empty shorts-loading" aria-live="polite"/);
-  assert.match(shortsPageSource, /正在加载短视频/);
+  assert.match(shortsPageOnlySource, /className="shorts-empty shorts-loading" aria-live="polite"/);
+  assert.match(shortsPageOnlySource, /正在加载短视频/);
   assert.match(
     shortsCssSource,
     /\.shorts-slide__loading-spinner\s*\{[\s\S]*width:\s*var\(--shorts-spinner-size,\s*30px\);[\s\S]*height:\s*var\(--shorts-spinner-size,\s*30px\);[\s\S]*border:\s*3px solid rgba\(255,\s*255,\s*255,\s*0\.24\);[\s\S]*border-top-color:\s*rgba\(255,\s*255,\s*255,\s*0\.98\);[\s\S]*border-radius:\s*50%;/
   );
-  // 旋转关键帧与其他页面共用 shared-state.css 里的 spin。
-  assert.match(
-    shortsCssSource,
-    /animation:\s*spin 0\.8s linear infinite;/
-  );
+  assert.match(shortsCssSource, /animation:\s*spin 0\.8s linear infinite;/);
   assert.match(shortsCssSource, /\.shorts-loading \.shorts-slide__loading-spinner\s*\{/);
   const bufferingRule =
     shortsCssSource.match(/\.shorts-slide__buffering\s*\{[^}]*\}/s)?.[0] ?? "";
@@ -507,42 +521,29 @@ test("shorts loading spinner covers video buffering and initial feed loading", (
 });
 
 test("shorts prepares the next video lightly until the active buffer is healthy", () => {
-  assert.match(shortsPageSource, /const \[activeReadyForPreload, setActiveReadyForPreload\] = useState\(false\);/);
+  assert.match(shortsPageOnlySource, /const \[activeReadyForPreload, setActiveReadyForPreload\] = useState\(false\);/);
   assert.match(mediaBufferSource, /const ACTIVE_PRELOAD_BUFFER_SECONDS = 12;/);
   assert.match(mediaBufferSource, /export const PRELOAD_AHEAD_COUNT = 2;/);
-  // 每一屏挂载 / 绑定 / 预载档位的规则在 planSlideMedia，行为用例见
-  // shortsMediaBuffer.test.ts；这里只钉住页面按它渲染。
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /const preloadOffset = index - activeIndex;[\s\S]*?\} = planSlideMedia\(\{\s*offset: preloadOffset,[\s\S]*?activeReadyForPreload,[\s\S]*?cached: cacheableSourceIds\.has\(item\.id\),/
   );
+  assert.match(playerPoolSource, /const preload = spec\.eager \? "auto" : "metadata";/);
+  assert.match(shortsPageOnlySource, /setActiveReadyForPreload\(false\);\s*setActiveIndex\(nextIndex\);/);
+  assert.match(shortsPlaybackSource, /function syncActivePreloadReadiness\(currentVideo: HTMLVideoElement\)/);
   assert.match(
-    shortsPageSource,
-    /preload=\{shouldLoad \? \(shouldEagerLoad \? "auto" : "metadata"\) : "none"\}/
-  );
-  assert.match(shortsPageSource, /shouldLoad=\{shouldLoad\}/);
-  assert.match(shortsPageSource, /setActiveReadyForPreload\(false\);\s*setActiveIndex\(bestIndex\);/);
-  assert.match(shortsPageSource, /function syncActivePreloadReadiness\(currentVideo: HTMLVideoElement\)/);
-  // 水位现在按码率逐条换算，这里只钉住"授权由 comfortable 判定驱动"；
-  // 换算规则见 "shorts sizes the preload gate by bitrate" 那条。
-  assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /if \(videoHasComfortableBuffer\(currentVideo, preloadBufferSeconds\)\) \{\s*readyForPreload\(\);/
   );
-  assert.match(shortsPageSource, /if \(isActive\) needsPriority\(\);/);
-  assert.match(shortsPageSource, /video\.addEventListener\("progress", handleProgress\);/);
-  assert.match(shortsPageSource, /src=\{shouldLoad && !item\.playbackUrl \? item\.videoSrc : undefined\}/);
-  assert.match(shortsPageSource, /video\.removeAttribute\("src"\)/);
-  assert.doesNotMatch(shortsPageSource, /src=\{shouldLoad \? item\.previewSrc/);
+  assert.match(shortsPlaybackSource, /video\.addEventListener\("progress", handleProgress\);/);
+  assert.match(playerPoolSource, /video\.removeAttribute\("src"\)/);
+  assert.doesNotMatch(shortsPageSource, /item\.previewSrc/);
 });
 
 test("shorts preload grant uses high/low watermark hysteresis", () => {
-  // 高水位授权、低水位收回，之间维持现状，避免阈值附近抖动。两个水位现在
-  // 按码率逐条换算，缺省参数仍是原来的 12s / 4s，低码率视频行为不变。
-  // 判定本身的行为矩阵见 shortsMediaBuffer.test.ts；这里钉住页面接线。
   assert.match(mediaBufferSource, /const ACTIVE_PRELOAD_KEEP_SECONDS = 4;/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /\} else if \(videoBufferIsCritical\(currentVideo, preloadKeepSeconds\)\) \{[\s\S]*?needsPriority\(\);/
   );
   assert.match(
@@ -553,16 +554,9 @@ test("shorts preload grant uses high/low watermark hysteresis", () => {
     mediaBufferSource,
     /function videoHasComfortableBuffer\(\s*video: BufferedMediaProbe,\s*bufferSeconds = ACTIVE_PRELOAD_BUFFER_SECONDS\s*\)/
   );
-  // 已缓冲到片尾时既视为健康也不视为告急，避免临近结尾误收回授权
   assert.match(mediaBufferSource, /function videoBufferedToEnd\(video: BufferedMediaProbe\)/);
-  assert.match(
-    mediaBufferSource,
-    /if \(videoBufferedToEnd\(video\)\) return true;[\s\S]*?>= bufferSeconds;/
-  );
-  assert.match(
-    mediaBufferSource,
-    /if \(videoBufferedToEnd\(video\)\) return false;[\s\S]*?< keepSeconds;/
-  );
+  assert.match(mediaBufferSource, /if \(videoBufferedToEnd\(video\)\) return true;[\s\S]*?>= bufferSeconds;/);
+  assert.match(mediaBufferSource, /if \(videoBufferedToEnd\(video\)\) return false;[\s\S]*?< keepSeconds;/);
 });
 
 test("shorts only advances viewed cursors and waits for queue end before starting a new feed", () => {
@@ -575,17 +569,12 @@ test("shorts only advances viewed cursors and waits for queue end before startin
     useShortsFeedSource,
     /const activeQueuePosition = queueStartOffset \+ activeIndex;\s*if \(activeQueuePosition > persistedFeedHighPositionRef\.current\) \{\s*persistedFeedHighPositionRef\.current = activeQueuePosition;\s*schedulePersistedFeed\(\{\s*feedToken: active\.feedToken,\s*cursor: active\.feedCursor,/
   );
-  assert.match(
-    useShortsFeedSource,
-    /const SHORTS_FEED_SAVE_DELAY_MS = 500;/
-  );
+  assert.match(useShortsFeedSource, /const SHORTS_FEED_SAVE_DELAY_MS = 500;/);
   assert.match(
     useShortsFeedSource,
     /window\.addEventListener\("pagehide", flushPersistedFeed\);[\s\S]*?flushPersistedFeed\(\);/
   );
-  // 续播书签只归 feed hook 管；页面的缓存窗口推进不得写书签
-  assert.doesNotMatch(shortsPageSource, /saveShortsFeedState/);
-  // 换轮时机的行为矩阵见 shortsFeedLogic.test.ts 的 planShortsPrefetch 用例
+  assert.doesNotMatch(shortsPageOnlySource, /saveShortsFeedState/);
   assert.match(
     shortsFeedSource,
     /if \(input\.roundComplete\) \{\s*return input\.remainingAfterActive > 0 \? "none" : "new-round";/
@@ -599,14 +588,8 @@ test("shorts only advances viewed cursors and waits for queue end before startin
 test("shorts returns the first playable pair before fetching normal batches", () => {
   assert.match(shortsFeedSource, /export const INITIAL_BATCH_SIZE = 2;/);
   assert.match(shortsFeedSource, /export const BATCH_SIZE = 5;/);
-  assert.match(
-    useShortsFeedSource,
-    /const hasLoadedBatchRef = useRef\(false\);/
-  );
-  assert.match(
-    useShortsFeedSource,
-    /count: hasLoadedBatchRef\.current \? BATCH_SIZE : INITIAL_BATCH_SIZE,/
-  );
+  assert.match(useShortsFeedSource, /const hasLoadedBatchRef = useRef\(false\);/);
+  assert.match(useShortsFeedSource, /count: hasLoadedBatchRef\.current \? BATCH_SIZE : INITIAL_BATCH_SIZE,/);
   assert.match(
     useShortsFeedSource,
     /const outcome = await requestShortsBatch\([\s\S]*?hasLoadedBatchRef\.current = true;/
@@ -614,46 +597,33 @@ test("shorts returns the first playable pair before fetching normal batches", ()
 });
 
 test("shorts distinguishes feed failures from a genuinely empty library", () => {
-  // 恢复流程（令牌失效 / 快照耗尽 / 空库）的行为用例见 shortsFeedLogic.test.ts
-  assert.match(
-    shortsFeedSource,
-    /if \(resp\.total === 0\) \{\s*return \{ kind: "empty" \};/
-  );
+  assert.match(shortsFeedSource, /if \(resp\.total === 0\) \{\s*return \{ kind: "empty" \};/);
   assert.match(
     useShortsFeedSource,
     /if \(outcome\.kind === "empty"\) \{\s*setEmpty\(true\);[\s\S]*?onQueueResetRef\.current\(\);\s*setItems\(\[\]\);[\s\S]*?setRoundComplete\(false\);\s*requestFeedRef\.current = EMPTY_SHORTS_FEED;\s*cancelPendingPersistedFeed\(\);\s*clearShortsFeedState\(mode\);\s*return;/
   );
-  assert.match(
-    shortsPageSource,
-    /const handleQueueReset = useCallback\(\(\) => \{[\s\S]*?setActiveIndex\(0\);/
-  );
+  assert.match(shortsPageOnlySource, /const handleQueueReset = useCallback\(\(\) => \{[\s\S]*?setActiveIndex\(0\);/);
   assert.match(
     useShortsFeedSource,
     /useEffect\(\(\) => \{\s*if \(empty \|\| queueMode !== mode\) return;\s*const active = items\[activeIndex\];/
   );
   assert.match(useShortsFeedSource, /catch \{[\s\S]*?setLoadError\(true\);/);
-  assert.match(shortsPageSource, /短视频加载失败，请检查网络后重试/);
-  assert.match(shortsPageSource, /onClick=\{\(\) => void loadMore\(\)\}/);
-  assert.doesNotMatch(
-    videosDataSource,
-    /\.catch\(\(\) => \(\{ items: \[\], total: 0/
-  );
+  assert.match(shortsPageOnlySource, /短视频加载失败，请检查网络后重试/);
+  assert.match(shortsPageOnlySource, /onClick=\{\(\) => void loadMore\(\)\}/);
+  assert.doesNotMatch(videosDataSource, /\.catch\(\(\) => \(\{ items: \[\], total: 0/);
 });
 
 test("shorts empty library reuses the homepage empty visual", () => {
+  assert.match(shortsPageOnlySource, /import \{ AdminEmptyVisual \} from "@\/admin\/AdminEmptyVisual";/);
   assert.match(
-    shortsPageSource,
-    /import \{ AdminEmptyVisual \} from "@\/admin\/AdminEmptyVisual";/
-  );
-  assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /\{empty && items\.length === 0 && \([\s\S]*?<AdminEmptyVisual[\s\S]*?variant="empty"[\s\S]*?text=\{mode === "hot" \? "暂无最热视频" : "当前库中没有视频"\}[\s\S]*?className="shorts-empty__visual"/
   );
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /aria-label=\{muted \? "取消静音" : "静音"\}[\s\S]*?disabled=\{items\.length === 0\}/
   );
-  assert.doesNotMatch(shortsPageSource, /当前没有可播放的视频/);
+  assert.doesNotMatch(shortsPageOnlySource, /当前没有可播放的视频/);
   assert.match(
     shortsCssSource,
     /\.shorts-empty__visual \.admin-empty-visual__text\s*\{[^}]*color:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/
@@ -661,13 +631,10 @@ test("shorts empty library reuses the homepage empty visual", () => {
 });
 
 test("shorts hidden overlay keeps only the concise confirmation", () => {
-  assert.match(shortsPageSource, /shorts-slide__hidden-title">已隐藏该视频/);
+  assert.match(shortsOverlaysSource, /shorts-slide__hidden-title">已隐藏该视频/);
+  assert.match(shortsCssSource, /\.shorts-slide__hidden-overlay\s*\{[\s\S]*?gap:\s*8px;/);
   assert.match(
-    shortsCssSource,
-    /\.shorts-slide__hidden-overlay\s*\{[\s\S]*?gap:\s*8px;/
-  );
-  assert.match(
-    shortsPageSource,
+    shortsOverlaysSource,
     /\{paused &&\s*!sourceState\?\.processing &&\s*!playbackFailure &&\s*isActive &&\s*!scrubbing &&\s*!isMarkedHidden && \(/
   );
   assert.doesNotMatch(
@@ -678,51 +645,30 @@ test("shorts hidden overlay keeps only the concise confirmation", () => {
 });
 
 test("shorts hide action uses a concise label and advances by stable feed key", () => {
+  assert.match(shortsActionRailSource, /aria-label="隐藏"[\s\S]*?<EyeOff\b/);
+  assert.doesNotMatch(shortsActionRailSource, /<span className="shorts-slide__action-count">隐藏<\/span>/);
+  assert.doesNotMatch(shortsPageSource, /已选择不再展示，正在滑至下一首/);
   assert.match(
-    shortsPageSource,
-    /aria-label="隐藏"[\s\S]*?<EyeOff\b/
+    shortsPageOnlySource,
+    /const handleHideSuccess = useCallback\(\s*\(itemKey: string\) => \{[\s\S]*?element\.dataset\.feedKey === itemKey[\s\S]*?adjacentShortsSlide\(current \?\? null, 1\);\s*if \(nextSlide\) goToSlide\(nextSlide\);[\s\S]*?\},\s*\[goToSlide\]\s*\);/
   );
-  assert.doesNotMatch(
-    shortsPageSource,
-    /<span className="shorts-slide__action-count">隐藏<\/span>/
-  );
-  assert.doesNotMatch(
-    shortsPageSource,
-    /已选择不再展示，正在滑至下一首/
-  );
-  // 稳定 key 不受长会话队列裁剪后的 index 平移影响；依赖只有稳定的
-  // goToSlide，避免每次取批都把 ShortsSlide 的 memo 整片击穿。跳下一条和
-  // 键盘、翻页按钮一样经由翻页器（行为见 shortsSwipePagerFlow.test.ts）。
-  assert.match(
-    shortsPageSource,
-    /const handleHideSuccess = useCallback\(\(itemKey: string\) => \{[\s\S]*?element\.dataset\.feedKey === itemKey[\s\S]*?adjacentShortsSlide\(current \?\? null, 1\);\s*if \(nextSlide\) goToSlide\(nextSlide\);[\s\S]*?\}, \[goToSlide\]\);/
-  );
-  assert.doesNotMatch(shortsPageSource, /scrollIntoView/);
+  assert.doesNotMatch(shortsPageOnlySource, /scrollIntoView/);
 });
 
 test("shorts creates and copies the existing one-time video share", () => {
+  assert.match(shortsSlideSource, /copyExistingVideoShareURL,[\s\S]*?createAndCopyVideoShare/);
   assert.match(
-    shortsPageSource,
-    /copyExistingVideoShareURL,[\s\S]*?createAndCopyVideoShare/
-  );
-  assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /async function handleShareClick[\s\S]*?createAndCopyVideoShare\(item\.id\)[\s\S]*?pendingShareURLRef\.current = result\.url[\s\S]*?showHud\("请再次点击分享按钮"\)[\s\S]*?onShareCopied\(\)/
   );
   assert.match(
-    shortsPageSource,
-    /aria-label="分享"[\s\S]*?disabled=\{isSharing\}[\s\S]*?onClick=\{handleShareClick\}[\s\S]*?<Forward\b/
+    shortsActionRailSource,
+    /aria-label="分享"[\s\S]*?disabled=\{isSharing\}[\s\S]*?onClick=\{onShareClick\}[\s\S]*?<Forward\b/
   );
-  assert.match(
-    shortsPageSource,
-    /copyExistingVideoShareURL\(pendingShareURLRef\.current\)/
-  );
+  assert.match(shortsSlideSource, /copyExistingVideoShareURL\(pendingShareURLRef\.current\)/);
   assert.match(shareClipboardSource, /navigator\.clipboard\?\.writeText/);
   assert.match(shareClipboardSource, /document\.execCommand\("copy"\)/);
-  assert.match(
-    videosDataSource,
-    /`\/api\/video\/\$\{encodeURIComponent\(id\)\}\/share`/
-  );
+  assert.match(videosDataSource, /`\/api\/video\/\$\{encodeURIComponent\(id\)\}\/share`/);
   assert.doesNotMatch(shortsPageSource, /\/shorts\/share|ShortsSharePage/);
 });
 
@@ -732,57 +678,31 @@ test("shorts like action does not display a count", () => {
   assert.doesNotMatch(shortsCssSource, /\.shorts-slide__action-count/);
 });
 
-test("shorts keeps buffered sources inside a four video window", () => {
-  assert.match(shortsPageSource, /const \[cacheableSourceIds, setCacheableSourceIds\] = useState<Set<string>>/);
-  assert.match(shortsPageSource, /setCacheableSourceIds\(\(prev\) => \{/);
+test("shorts keeps buffered sources inside a four video window via unified player pool", () => {
+  assert.match(shortsPageOnlySource, /const \[cacheableSourceIds, setCacheableSourceIds\] = useState<Set<string>>/);
   assert.match(mediaBufferSource, /const VIDEO_WINDOW_SIZE = 4;/);
   assert.doesNotMatch(shortsPageSource + mediaBufferSource, /VIDEO_WINDOW_BACKWARD_BIAS/);
-  assert.match(shortsPageSource, /const \[cacheWindowHighIndex, setCacheWindowHighIndex\] = useState\(-1\);/);
-  assert.match(shortsPageSource, /setCacheWindowHighIndex\(\(prev\) => Math\.max\(prev, activeIndex\)\);/);
-  // 窗口边界计算的行为用例见 shortsMediaBuffer.test.ts
+  assert.match(shortsPageOnlySource, /const \[cacheWindowHighIndex, setCacheWindowHighIndex\] = useState\(-1\);/);
+  assert.match(shortsPageOnlySource, /setCacheWindowHighIndex\(\(prev\) => Math\.max\(prev, activeIndex\)\);/);
   assert.match(mediaBufferSource, /function getVideoWindowBounds\(highestViewedIndex: number, itemCount: number\)/);
-  assert.match(
-    shortsPageSource,
-    /const videoWindow = getVideoWindowBounds\(cacheWindowHighIndex, items\.length\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /inCacheWindow:\s*index >= videoWindow\.start && index <= videoWindow\.end,/
-  );
-  // 视频窗口内已缓冲过的视频都保留 src，来回切换均复用缓存（planSlideMedia）
-  // 窗口内视频一旦 canplay 就标记可复用，快速划走的视频回滑也有缓存
-  assert.match(
-    shortsPageSource,
-    /if \(shouldLoad\) onSourceCached\(item\.id\);/
-  );
-  // 窗口内视频只要已经产生缓冲就同样标记，授权收回时不丢弃其数据
-  assert.match(
-    shortsPageSource,
-    /if \(shouldLoad && videoHasBufferedData\(video\)\) \{\s*onSourceCached\(item\.id\);/
-  );
-  const playbackBlock = /\/\/ 先停掉所有非当前屏[\s\S]*?\}, \[activeIndex, items\.length\]\);/.exec(shortsPageSource);
-  assert.ok(playbackBlock, "parent inactive-video pause effect should be present");
-  assert.doesNotMatch(playbackBlock[0], /video\.play\(\)/);
-  assert.doesNotMatch(playbackBlock[0], /currentTime\s*=\s*0/);
-  assert.match(shortsPageSource, /shouldEagerLoad=\{shouldEagerLoad\}/);
-  assert.match(shortsPageSource, /preload=\{shouldLoad \? \(shouldEagerLoad \? "auto" : "metadata"\) : "none"\}/);
+  assert.match(shortsPageOnlySource, /const videoWindow = getVideoWindowBounds\(cacheWindowHighIndex, items\.length\);/);
+  assert.match(shortsPageOnlySource, /inCacheWindow: index >= videoWindow\.start && index <= videoWindow\.end,/);
+  assert.match(shortsPlaybackSource, /if \(videoHasBufferedData\(video\)\) \{\s*onSourceCached\(item\.id\);/);
+  assert.match(playerPoolSource, /pauseNonActive\(\)/);
+  assert.match(playerPoolSource, /this\.attachCacheProbe\(entry, spec\.item\.id\);/);
 });
 
 test("shorts caps how many slides keep real content in the DOM", () => {
-  // 队列批量裁剪之间仍会保留几十条回看历史；内容窗口必须是常量半径，
-  // 避免每条 slide 的背景和海报位图一起常驻。
-  assert.match(shortsPageSource, /const SLIDE_CONTENT_WINDOW_RADIUS = 3;/);
+  assert.match(shortsPageOnlySource, /const SLIDE_CONTENT_WINDOW_RADIUS = 3;/);
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /const shouldRenderContent =\s*Math\.abs\(preloadOffset\) <= SLIDE_CONTENT_WINDOW_RADIUS \|\|\s*shouldMount \|\|\s*shouldRetainCached;/
   );
-  assert.match(shortsPageSource, /shouldRenderContent=\{shouldRenderContent\}/);
+  assert.match(shortsPageOnlySource, /shouldRenderContent=\{shouldRenderContent\}/);
 
-  // 空壳仍然是一个等高的 [data-shorts-slide]：滚动高度和吸附点不变，
-  // IntersectionObserver 也照样能观测到它，滑回来才重新长出内容。
   const shellReturn =
     /if \(!shouldRenderContent\) \{\s*return \(\s*<article([\s\S]*?)\/>\s*\);\s*\}/.exec(
-      shortsPageSource
+      shortsSlideSource
     );
   assert.ok(shellReturn, "out-of-window slides should render a bare shell");
   assert.match(shellReturn[1], /className="shorts-slide"/);
@@ -792,258 +712,110 @@ test("shorts caps how many slides keep real content in the DOM", () => {
   assert.doesNotMatch(shellReturn[1], /shorts-slide__poster/);
   assert.doesNotMatch(shellReturn[1], /<video/);
 
-  // 空壳是条件 return，后面不能再有 hook，否则 hook 调用顺序会随窗口变化。
-  const slideTail = shortsPageSource.slice(
-    shortsPageSource.indexOf("if (!shouldRenderContent) {"),
-    shortsPageSource.indexOf("function ShortsLoadingSpinner")
-  );
+  const slideTail = shortsSlideSource.slice(shortsSlideSource.indexOf("if (!shouldRenderContent) {"));
   assert.ok(slideTail.length > 0, "slide tail slice should be non-empty");
   assert.doesNotMatch(slideTail, /\buse[A-Z]\w*\(/);
 });
 
 test("long shorts sessions trim old shells without changing logical identity", () => {
+  assert.match(shortsFeedSource, /export const MAX_SHORTS_QUEUE_ITEMS = 60;/);
+  assert.match(shortsFeedSource, /export const SHORTS_QUEUE_KEEP_BEHIND = 20;/);
   assert.match(
-    shortsFeedSource,
-    /export const MAX_SHORTS_QUEUE_ITEMS = 60;/
-  );
-  assert.match(
-    shortsFeedSource,
-    /export const SHORTS_QUEUE_KEEP_BEHIND = 20;/
-  );
-  assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /const removeCount = getShortsQueueTrimCount\(activeIndex, items\.length\);[\s\S]*?pendingQueueTrimRef\.current = \{\s*anchorKey: shortsQueueItemKey\(activeItem\),\s*activeIndex: nextActiveIndex,/
   );
-  assert.match(shortsPageSource, /observer\.unobserve\(slides\[index\]\);/);
-  assert.match(
-    shortsPageSource,
-    /trimQueueBefore\(removeCount\);\s*setActiveIndex\(nextActiveIndex\);/
-  );
-  assert.match(shortsPageSource, /data-feed-key=\{itemKey\}/);
-  assert.match(
-    useShortsFeedSource,
-    /queueStartOffsetRef\.current \+= removeCount;/
-  );
+  assert.match(shortsPageOnlySource, /observer\.unobserve\(slides\[idx\]\);/);
+  assert.match(shortsPageOnlySource, /playerPoolRef\.current\?\.rebaseIndices\(removeCount\);/);
+  assert.match(shortsPageOnlySource, /trimQueueBefore\(removeCount\);\s*setActiveIndex\(nextActiveIndex\);/);
+  assert.match(shortsSlideSource, /data-feed-key=\{itemKey\}/);
+  assert.match(useShortsFeedSource, /queueStartOffsetRef\.current \+= removeCount;/);
 });
 
-test("shorts reuses one persistent media element across iOS slides", () => {
-  assert.match(shortsPageSource, /const useIOSSharedVideo = shouldUseIOSSharedVideo\(\);/);
+test("shorts reuses persistent pooled media elements across slides on iOS and desktop", () => {
+  assert.match(shortsPageOnlySource, /const useIOSSharedVideo = shouldUseIOSSharedVideo\(\);/);
   assert.match(shortsPlatformSource, /function shouldUseIOSSharedVideo\(\)/);
   assert.match(shortsPlatformSource, /\\biPhone\\b\|\\biPad\\b\|\\biPod\\b/);
   assert.match(shortsPlatformSource, /navigator\.platform === "MacIntel" && navigator\.maxTouchPoints > 1/);
-  // iOS 走共享元素分支，完全不参与上面那套 <video> 预载
-  assert.match(shortsPageSource, /usesSharedVideo: useIOSSharedVideo,/);
-  assert.match(shortsPageSource, /const iosSharedVideoRef = useRef<HTMLVideoElement \| null>\(null\);/);
-  assert.match(shortsPageSource, /if \(!video\) \{\s*video = document\.createElement\("video"\);/);
-  assert.match(shortsPageSource, /slot\.appendChild\(video\);/);
-  assert.match(
-    shortsPageSource,
-    /video\.dataset\.shortsVideoId = item\.id;[\s\S]*?attachVideoSource\(video, item\.videoSrc, item\.playbackUrl\);/
-  );
-  assert.match(shortsPageSource, /className="shorts-slide__ios-video-slot"/);
-  assert.match(shortsPageSource, /sharedVideoRef=\{\s*useIOSSharedVideo \? iosSharedVideoRef : undefined/);
-  assert.match(
-    shortsCssSource,
-    /\.shorts-slide__video--ios-shared\s*\{[\s\S]*?z-index:\s*2;/
-  );
-  assert.doesNotMatch(shortsPageSource, /key=\{item\.id\}[\s\S]{0,300}document\.createElement\("video"\)/);
+  assert.match(shortsPageOnlySource, /new ShortsPlayerPool\(\{/);
+  assert.match(shortsPageOnlySource, /iosShared: useIOSSharedVideo,/);
+  assert.match(shortsSlideSource, /className="shorts-slide__video-slot"/);
+  assert.match(playerPoolSource, /document\.createElement\("video"\)/);
+  assert.match(playerPoolSource, /slot\.appendChild\(active\.video\);/);
+  assert.match(playerPoolSource, /video\.dataset\.shortsVideoId = item\.id;/);
+  assert.match(shortsCssSource, /\.shorts-slide__video\s*\{[\s\S]*?z-index:\s*2;/);
+  assert.match(shortsCssSource, /\.shorts-slide__video--ios-shared\s*\{[\s\S]*?z-index:\s*2;/);
 });
 
-// The iOS branch used to have no preloading at all: the single media element
-// only got the next `src` after the swipe settled, so drive link resolution,
-// the moov atom fetch and the first-frame decode all ran serially in front of
-// the user. A second persistent element now warms the next video up front and
-// the two swap roles on swipe, which keeps the "never recreate the node"
-// constraint that WebKit's per-element audio grant depends on.
-test("iOS preloads the next video on a standby element and promotes it on swipe", () => {
+test("iOS pool preloads the next video on standby, promotes on swipe, and keeps standby silent", () => {
+  assert.match(playerPoolSource, /if \(this\.standbyPreloadDisabled\) return;/);
+  assert.match(playerPoolSource, /const nextIndex = input\.activeIndex \+ input\.browseDirection;/);
+  assert.match(playerPoolSource, /const preload = input\.activeReadyForPreload \? "auto" : "metadata";/);
+  assert.match(playerPoolSource, /if \(standby\.video\.parentElement !== nextSlot\) \{\s*nextSlot\.appendChild\(standby\.video\);/);
   assert.match(
-    shortsPageSource,
-    /const iosStandbyVideoRef = useRef<HTMLVideoElement \| null>\(null\);/
-  );
-  // The standby keeps the next src but switches between metadata and auto on
-  // the same high/low watermark as the desktop branch.
-  assert.match(
-    shortsPageSource,
-    /if \(!useIOSSharedVideo \|\| iosStandbyPreloadDisabled\) return;[\s\S]*?const nextIndex = activeIndex \+ browseDirectionRef\.current;/
+    playerPoolSource,
+    /preloaded &&\s*preloaded\.index === activeIndex &&\s*preloaded\.video\.dataset\.shortsVideoId === item\.id/
   );
   assert.match(
-    shortsPageSource,
-    /applyIOSVideoRole\(standby, "standby"\);\s*standby\.preload = activeReadyForPreload \? "auto" : "metadata";/
+    playerPoolSource,
+    /video\.preload = preload;\s*video\.autoplay = false;\s*video\.removeAttribute\("autoplay"\);\s*applyVideoMutedState\(video, true\);/
   );
-  assert.match(
-    shortsPageSource,
-    /standby\.dataset\.shortsVideoId = nextItem\.id;\s*standby\.poster = nextItem\.poster;\s*attachVideoSource\(standby, nextItem\.videoSrc, nextItem\.playbackUrl, \{ active: false \}\);/
-  );
-  // The standby parks inside the next slide's slot, so landing there is a pure
-  // ref swap with no DOM move and no src reset.
-  assert.match(
-    shortsPageSource,
-    /if \(standby\.parentElement !== nextSlot\) nextSlot\.appendChild\(standby\);/
-  );
-  // The queue may legitimately repeat a video id, so the swap is anchored to
-  // the index the standby was prepared for. Matching on id alone would promote
-  // the standby while still on the same slide and restart playback from 0.
-  assert.match(
-    shortsPageSource,
-    /iosStandbyVideoIndexRef\.current === activeIndex &&\s*preloaded\.dataset\.shortsVideoId === item\.id\s*\) \{[\s\S]*?iosSharedVideoRef\.current = preloaded;\s*iosStandbyVideoRef\.current = demoted;\s*iosStandbyVideoIndexRef\.current = iosSharedVideoIndexRef\.current;/
-  );
-  // Re-appending an element that already sits in the slot is a remove+insert
-  // that needlessly disturbs the WebKit playback pipeline.
-  assert.match(
-    shortsPageSource,
-    /if \(video\.parentElement !== slot\) slot\.appendChild\(video\);/
-  );
-});
-
-test("the iOS standby element stays silent and never autoplays off-screen", () => {
-  assert.match(
-    shortsPageSource,
-    /function applyIOSVideoRole\([\s\S]*?video\.autoplay = false;\s*video\.removeAttribute\("autoplay"\);\s*applyVideoMutedState\(video, true\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /const standbyVideo = iosStandbyVideoRef\.current;\s*if \(standbyVideo\) applyVideoMutedState\(standbyVideo, true\);/
-  );
-});
-
-// `?iosPreload=0` must disable the standby completely — not merely skip its
-// src — so a device can A/B whether the second media element is what starves
-// the active video's loop restart of buffer.
-test("iOS standby preload has a kill switch for on-device A/B", () => {
   assert.match(
     shortsPlatformSource,
     /export function isIOSStandbyPreloadDisabled\(\)[\s\S]*?get\("iosPreload"\) === "0"/
   );
+  assert.match(shortsPageOnlySource, /const \[iosStandbyPreloadDisabled\] = useState\(isIOSStandbyPreloadDisabled\);/);
+  assert.match(shortsPageOnlySource, /playerPoolRef\.current\?\.unlockStandbyAudio\(\);/);
   assert.match(
-    shortsPageSource,
-    /const \[iosStandbyPreloadDisabled\] = useState\(isIOSStandbyPreloadDisabled\);/
-  );
-  // The element itself must not even be created when the switch is off. The
-  // promote effect only creates it; its preload tier belongs to the preload
-  // effect, so re-running promotion (e.g. on a mute toggle) cannot downgrade it.
-  assert.match(
-    shortsPageSource,
-    /if \(!iosStandbyPreloadDisabled && !iosStandbyVideoRef\.current\) \{\s*applyIOSVideoRole\(acquireIOSVideoElement\(iosStandbyVideoRef\), "standby"\);/
-  );
-  const promoteStart = shortsPageSource.indexOf("// 当前屏：优先把已经预载好这一条的备用元素提升为播放元素");
-  const promoteEnd = shortsPageSource.indexOf("// 下一屏：用备用元素提前准备下一条视频。", promoteStart);
-  assert.ok(promoteStart >= 0 && promoteEnd > promoteStart);
-  assert.doesNotMatch(
-    shortsPageSource.slice(promoteStart, promoteEnd),
-    /\bmuted,\n/,
-    "a mute toggle must not re-run the promote effect"
-  );
-});
-
-// WebKit accounts the unmuted-playback grant per media element, so the element
-// that takes over playback later must collect it inside the same user gesture.
-test("the sound toggle also grants unmuted playback to the iOS standby element", () => {
-  assert.match(
-    shortsPageSource,
-    /if \(useIOSSharedVideo\) \{\s*const standbyVideo = iosStandbyVideoRef\.current;\s*if \(standbyVideo && standbyVideo !== activeVideo\) \{\s*unlockVideoAudioPlayback\(standbyVideo\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /function unlockVideoAudioPlayback\([\s\S]*?request = video\.play\(\);[\s\S]*?video\.pause\(\);/
+    playerPoolSource,
+    /export function unlockVideoAudioPlayback\([\s\S]*?request = video\.play\(\);[\s\S]*?video\.pause\(\);/
   );
 });
 
 test("stale iOS play work cannot control a later shared source", () => {
-  assert.match(shortsPageSource, /let disposed = false;/);
-  assert.match(shortsPageSource, /disposed = true;/);
-  assert.match(shortsPageSource, /if \(retryTimer !== null\) window\.clearTimeout\(retryTimer\);/);
+  assert.match(shortsPlaybackSource, /let disposed = false;/);
+  assert.match(shortsPlaybackSource, /disposed = true;/);
+  assert.match(shortsPlaybackSource, /if \(retryTimer !== null\) window\.clearTimeout\(retryTimer\);/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /getVideoElement\(\) === video[\s\S]*?video\.dataset\.shortsVideoId === item\.id/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const belongsToSlide = \(\) =>[\s\S]*?video\.dataset\.shortsVideoId === item\.id/
   );
 });
 
 test("iOS loops restart under app control and progress follows presented frames", () => {
-  assert.match(shortsPageSource, /video\.loop = false;/);
-  assert.match(shortsPageSource, /const loopRestartPendingRef = useRef\(false\);/);
-  assert.match(shortsPageSource, /const handleIOSLoopEnded = \(\) => \{/);
-  assert.match(shortsPageSource, /video\.addEventListener\("ended", handleIOSLoopEnded\);/);
-  // Same restart sequence as before — mark the round pending, reset the
-  // progress readout, arm the spinner, then seek back to 0. The spinner is now
-  // armed through the deferred helper so a fast restart shows nothing at all;
-  // see "iOS loop restart defers the buffering spinner instead of blinking".
+  assert.match(shortsLoopWatchdogSource, /video\.loop = false;/);
+  assert.match(shortsLoopWatchdogSource, /const loopRestartPendingRef = useRef\(false\);/);
+  assert.match(shortsLoopWatchdogSource, /const handleIOSLoopEnded = \(\) => \{/);
+  assert.match(shortsLoopWatchdogSource, /video\.addEventListener\("ended", handleIOSLoopEnded\);/);
   assert.match(
-    shortsPageSource,
+    shortsLoopWatchdogSource,
     /loopRestartPendingRef\.current = true;[\s\S]*?updateCurrentTime\(0\);[\s\S]*?scheduleBufferingIndicator\([\s\S]*?video\.currentTime = 0;/
   );
   assert.match(
-    shortsPageSource,
+    shortsLoopWatchdogSource,
     /const handleIOSLoopEnded = \(\) => \{[\s\S]*?if \(loopRestartPendingRef\.current\) \{\s*failRestart\(loopRestartAttemptRef\.current\);\s*return;/
   );
-  assert.match(shortsPageSource, /const IOS_LOOP_FRAME_WATCHDOG_MS = \d+;/);
-  assert.match(shortsPageSource, /const IOS_LOOP_RELOAD_TIMEOUT_MS = \d+;/);
-  assert.match(shortsPageSource, /\}, timeoutMs\);/);
+  assert.match(shortsLoopWatchdogSource, /const IOS_LOOP_FRAME_WATCHDOG_MS = \d+;/);
+  assert.match(shortsLoopWatchdogSource, /const IOS_LOOP_RELOAD_TIMEOUT_MS = \d+;/);
+  assert.match(shortsLoopWatchdogSource, /video\.requestVideoFrameCallback\(handlePresentedFrame\)/);
+  assert.match(shortsLoopWatchdogSource, /const mediaTime = metadata\.mediaTime;/);
   assert.match(
-    shortsPageSource,
-    /if \(loopRestartReloadedRef\.current\) \{[\s\S]*?failRestart\(attempt\);[\s\S]*?loopRestartReloadedRef\.current = true;[\s\S]*?loopFrameBarrierRef\.current = null;[\s\S]*?video\.load\(\);/
-  );
-  assert.match(shortsPageSource, /video\.requestVideoFrameCallback\(handlePresentedFrame\)/);
-  assert.match(shortsPageSource, /const mediaTime = metadata\.mediaTime;/);
-  assert.match(
-    shortsPageSource,
+    shortsLoopWatchdogSource,
     /loopRestartPendingRef\.current[\s\S]*?metadata\.presentationTime >= frameBarrier/
   );
-  assert.match(shortsPageSource, /loopFrameBarrierRef\.current = performance\.now\(\);/);
-  assert.match(
-    shortsPageSource,
-    /if \(canObservePresentedFrames\) \{[\s\S]*?video\.currentTime = 0;[\s\S]*?\} else \{[\s\S]*?loopRestartReloadedRef\.current = true;[\s\S]*?video\.load\(\);/
-  );
-  assert.match(shortsPageSource, /confirmPresentedPlayback\(mediaTime\);/);
-  assert.match(shortsPageSource, /video\.cancelVideoFrameCallback\(frameCallbackId\);/);
+  assert.match(shortsLoopWatchdogSource, /loopFrameBarrierRef\.current = performance\.now\(\);/);
+  assert.match(shortsLoopWatchdogSource, /confirmPresentedPlayback\(mediaTime\);/);
+  assert.match(shortsLoopWatchdogSource, /video\.cancelVideoFrameCallback\(frameCallbackId\);/);
 
-  const playingStart = shortsPageSource.indexOf("const handlePlaying = () => {");
-  const playingEnd = shortsPageSource.indexOf("const handleProgress = () => {", playingStart);
+  const playingStart = shortsPlaybackSource.indexOf("const handlePlaying = () => {");
+  const playingEnd = shortsPlaybackSource.indexOf("const handleProgress = () => {", playingStart);
   assert.ok(playingStart >= 0 && playingEnd > playingStart);
-  const playingBlock = shortsPageSource.slice(playingStart, playingEnd);
-  const waitingForFrameBranch =
-    /if \(waitForIOSPlaybackMotion\) \{([\s\S]*?)\} else \{([\s\S]*?)\}/.exec(
-      playingBlock
-    );
-  assert.ok(waitingForFrameBranch);
-  assert.doesNotMatch(waitingForFrameBranch[1], /confirmPresentedPlayback|setIsBuffering\(false\)/);
-  assert.match(waitingForFrameBranch[2], /confirmPresentedPlayback\(\);/);
+  const playingBlock = shortsPlaybackSource.slice(playingStart, playingEnd);
+  assert.match(playingBlock, /if \(usesIOSLoopControl\) \{\s*setPaused\(false\);\s*\} else \{\s*confirmPresentedPlayback\(\);\s*\}/);
 
-  const confirmationStart = shortsPageSource.indexOf(
-    "const confirmPresentedPlayback = useCallback("
-  );
-  const confirmationEnd = shortsPageSource.indexOf(
-    "// 是否已点过赞。双击时据此去重",
-    confirmationStart
-  );
-  assert.ok(confirmationStart >= 0 && confirmationEnd > confirmationStart);
-  const confirmationBlock = shortsPageSource.slice(
-    confirmationStart,
-    confirmationEnd
-  );
-  assert.match(confirmationBlock, /clearLoopRestartWatchdog\(\);/);
-  assert.match(confirmationBlock, /loopRestartPendingRef\.current = false;/);
-  assert.match(confirmationBlock, /loopRestartAwaitingFrameRef\.current = false;/);
-  assert.match(confirmationBlock, /hasStartedPlayingRef\.current = true;/);
-  assert.match(confirmationBlock, /setIsBuffering\(false\);/);
-  assert.match(confirmationBlock, /updateCurrentTime\(mediaTime\);/);
-  assert.match(shortsPageSource, /const presentedFrameAdvanced =/);
-  assert.match(
-    shortsPageSource,
-    /if \(playbackNeedsMotionConfirmation\) \{[\s\S]*?playbackMotionFrameCountRef\.current \+= 1;[\s\S]*?playbackMotionFrameCountRef\.current >= 2[\s\S]*?confirmPresentedPlayback\(mediaTime\);/
-  );
-
-  // The ordinary per-slide videos keep native looping; only the iOS shared
-  // element uses the controlled restart path. useShortsPlaybackPreferences is
-  // the single owner of `loop` (it also pairs it with continuous playback), so
-  // the JSX element no longer sets it a second time.
-  const slideVideo = /<video\s+ref=\{setRef\}[\s\S]*?\/>/.exec(shortsPageSource);
-  assert.ok(slideVideo, "per-slide video element should be present");
-  assert.match(slideVideo[0], /autoPlay=\{isActive\}[\s\S]*?playsInline[\s\S]*?muted=\{muted\}/);
-  assert.doesNotMatch(slideVideo[0], /\bloop=/);
   assert.match(
     readFileSync(new URL("../src/shorts/useShortsPlaybackPreferences.ts", import.meta.url), "utf8"),
     /video\.loop = !autoAdvance \|\| !canGoNext;/
@@ -1051,80 +823,56 @@ test("iOS loops restart under app control and progress follows presented frames"
 });
 
 test("shorts buffering state survives stalled and self-heals on real progress", () => {
-  const stalledStart = shortsPageSource.indexOf("const handleStalled = () => {");
-  const stalledEnd = shortsPageSource.indexOf("const handleError = () => {", stalledStart);
+  const stalledStart = shortsPlaybackSource.indexOf("const handleStalled = () => {");
+  const stalledEnd = shortsPlaybackSource.indexOf("const handleError = () => {", stalledStart);
   assert.ok(stalledStart >= 0 && stalledEnd > stalledStart);
-  const stalledBlock = shortsPageSource.slice(stalledStart, stalledEnd);
+  const stalledBlock = shortsPlaybackSource.slice(stalledStart, stalledEnd);
   assert.doesNotMatch(stalledBlock, /setIsBuffering\(true\)/);
   assert.doesNotMatch(stalledBlock, /hasStartedPlayingRef\.current = false/);
   assert.match(stalledBlock, /needsPriority\(\);/);
 
-  const timeStart = shortsPageSource.indexOf("const handleTime = () => {");
-  const timeEnd = shortsPageSource.indexOf("const handleWaiting = () => {", timeStart);
+  const timeStart = shortsPlaybackSource.indexOf("const handleTime = () => {");
+  const timeEnd = shortsPlaybackSource.indexOf("const handleWaiting = () => {", timeStart);
   assert.ok(timeStart >= 0 && timeEnd > timeStart);
-  const timeBlock = shortsPageSource.slice(timeStart, timeEnd);
+  const timeBlock = shortsPlaybackSource.slice(timeStart, timeEnd);
   assert.match(timeBlock, /const mediaTimeAdvanced =/);
-  assert.match(
-    timeBlock,
-    /if \(\s*!usesPresentedFrameProgress &&\s*!loopRestartPendingRef\.current &&\s*!video\.seeking &&\s*!scrubbingRef\.current\s*\) \{\s*updateCurrentTime\(mediaTime\);/
-  );
-  assert.match(timeBlock, /!video\.paused/);
-  assert.match(timeBlock, /!video\.seeking/);
   assert.match(timeBlock, /confirmPresentedPlayback\(mediaTime\);/);
 
-  const waitingStart = shortsPageSource.indexOf("const handleWaiting = () => {");
-  const waitingEnd = shortsPageSource.indexOf("const cacheAvailableSource", waitingStart);
+  const waitingStart = shortsPlaybackSource.indexOf("const handleWaiting = () => {");
+  const waitingEnd = shortsPlaybackSource.indexOf("const handleCanPlay = () => {", waitingStart);
   assert.ok(waitingStart >= 0 && waitingEnd > waitingStart);
-  const waitingBlock = shortsPageSource.slice(waitingStart, waitingEnd);
-  // The deferred-indicator timer now lives in a shared helper so the iOS loop
-  // restart can reuse it; handleWaiting must still go through it rather than
-  // lighting the spinner up synchronously.
+  const waitingBlock = shortsPlaybackSource.slice(waitingStart, waitingEnd);
   assert.match(waitingBlock, /scheduleBufferingIndicator\(/);
   assert.doesNotMatch(waitingBlock, /setIsBuffering\(true\)/);
   assert.match(waitingBlock, /hasStartedPlayingRef\.current/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const scheduleBufferingIndicator = useCallback\([\s\S]*?SHORTS_BUFFERING_INDICATOR_DELAY_MS\)/
   );
 });
 
-// A short video loops often, and iOS drives every loop through a manual
-// seek-and-await-first-frame restart. Lighting the spinner up the moment
-// `ended` fires made it blink on every single lap even when the restart landed
-// in a few dozen milliseconds; Android's native loop is seamless.
 test("iOS loop restart defers the buffering spinner instead of blinking every lap", () => {
-  const endedStart = shortsPageSource.indexOf("const handleIOSLoopEnded = () => {");
-  const endedEnd = shortsPageSource.indexOf(
-    "const retryRestartWhenReady",
-    endedStart
-  );
+  const endedStart = shortsLoopWatchdogSource.indexOf("const handleIOSLoopEnded = () => {");
+  const endedEnd = shortsLoopWatchdogSource.indexOf("const retryRestartWhenReady", endedStart);
   assert.ok(endedStart >= 0 && endedEnd > endedStart);
-  const endedBlock = shortsPageSource.slice(endedStart, endedEnd);
+  const endedBlock = shortsLoopWatchdogSource.slice(endedStart, endedEnd);
   assert.doesNotMatch(endedBlock, /setIsBuffering\(true\)/);
   assert.match(
     endedBlock,
     /scheduleBufferingIndicator\(\s*\(\) => canContinueRestart\(attempt\) && loopRestartAwaitingFrameRef\.current\s*\)/
   );
 
-  // The `play` event fired by the restart would otherwise re-light it
-  // synchronously and undo the deferral.
-  const playStart = shortsPageSource.indexOf("const handleIOSLoopPlay = () => {");
-  const playEnd = shortsPageSource.indexOf("video.addEventListener(\"ended\"", playStart);
+  const playStart = shortsLoopWatchdogSource.indexOf("const handleIOSLoopPlay = () => {");
+  const playEnd = shortsLoopWatchdogSource.indexOf('video.addEventListener("ended"', playStart);
   assert.ok(playStart >= 0 && playEnd > playStart);
-  const playBlock = shortsPageSource.slice(playStart, playEnd);
+  const playBlock = shortsLoopWatchdogSource.slice(playStart, playEnd);
   assert.doesNotMatch(playBlock, /setIsBuffering\(true\)/);
-  assert.match(playBlock, /const attempt = loopRestartAttemptRef\.current;/);
   assert.match(playBlock, /scheduleBufferingIndicator\(/);
   assert.match(playBlock, /startFrameWatchdog\(attempt\);/);
 });
 
-// Applying a CSS filter to a <video> drops WebKit out of the direct video
-// compositing path: every frame has to be rendered into a layer and filtered.
-// The shadow stays on the static poster, where it costs one pass.
 test("the active slide never puts a CSS filter on the playing video", () => {
-  const videoRule = /\.shorts-slide__video\s*\{([\s\S]*?)\}/.exec(
-    shortsCssSource
-  );
+  const videoRule = /\.shorts-slide__video\s*\{([\s\S]*?)\}/.exec(shortsCssSource);
   assert.ok(videoRule, "video compositing rule should exist");
   assert.match(videoRule[1], /opacity:\s*1;/);
   assert.doesNotMatch(videoRule[1], /filter:|transition:/);
@@ -1145,118 +893,78 @@ test("the active slide never puts a CSS filter on the playing video", () => {
 test("shorts uses a server-preblurred texture instead of a viewport blur layer", () => {
   assert.match(shortsItemSource, /backgroundPoster\?: string;/);
   assert.match(
-    shortsPageSource,
+    shortsSlideSource,
     /backgroundImage: `url\(\$\{item\.backgroundPoster \|\| item\.poster\}\)`/
   );
-  const backgroundRule = /\.shorts-slide__bg\s*\{([\s\S]*?)\}/.exec(
-    shortsCssSource
-  );
+  const backgroundRule = /\.shorts-slide__bg\s*\{([\s\S]*?)\}/.exec(shortsCssSource);
   assert.ok(backgroundRule, "shorts background rule should exist");
   assert.doesNotMatch(backgroundRule[1], /filter:\s*blur/);
   assert.match(
     shortsCssSource,
     /\.shorts-slide__bg::after\s*\{[\s\S]*?background:\s*rgb\(0 0 0 \/ 55%\);/
   );
-
-
 });
 
 test("shorts grants preload only after the active video really started", () => {
-  assert.match(shortsPageSource, /const hasStartedPlayingRef = useRef\(false\);/);
+  assert.match(shortsPlaybackSource, /const hasStartedPlayingRef = useRef\(false\);/);
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /const confirmPresentedPlayback = useCallback\([\s\S]*?hasStartedPlayingRef\.current = true;/
   );
+  assert.match(shortsPlaybackSource, /const handlePlaying = \(\) => \{[\s\S]*?confirmPresentedPlayback\(\);/);
   assert.match(
-    shortsPageSource,
-    /const handlePlaying = \(\) => \{[\s\S]*?confirmPresentedPlayback\(\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /currentVideo\.paused \|\|[\s\S]*?!hasStartedPlayingRef\.current \|\|[\s\S]*?needsPriority\(\);/
+    shortsPlaybackSource,
+    /if \(currentVideo\.paused \|\| currentVideo\.ended \|\| !hasStartedPlayingRef\.current\) \{\s*needsPriority\(\);/
   );
 });
 
 test("shorts sound toggle limits playback recovery to the iOS media path", () => {
-  assert.match(shortsPageSource, /function applyVideoMutedState/);
+  assert.match(playerPoolSource, /export function applyVideoMutedState/);
   assert.doesNotMatch(shortsPageSource, /onFirstPointer/);
-  assert.doesNotMatch(shortsPageSource, /currentPage\.addEventListener\("pointerdown"/);
-  // 顶栏在 .shorts-feed 之外，手势监听又都挂在 window 捕获阶段，按下事件
-  // 上的 stopPropagation 拦不住任何东西，不再保留。
   assert.doesNotMatch(shortsPageSource, /stopHeaderControlPropagation/);
-  assert.match(shortsPageSource, /function normalizeVideoPlaybackRate/);
-  assert.match(shortsPageSource, /function stabilizeVideoAfterAudioToggle/);
+  assert.match(playerPoolSource, /export function normalizeVideoPlaybackRate/);
+  assert.match(playerPoolSource, /export function stabilizeVideoAfterAudioToggle/);
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /if \(!useIOSSharedVideo\) \{\s*applyVideoMutedState\(activeVideo, next\);\s*\} else \{[\s\S]*?normalizeVideoPlaybackRate\(activeVideo\);\s*applyVideoMutedState\(activeVideo, next\);[\s\S]*?activeVideo\.play\(\)\.catch[\s\S]*?stabilizeVideoAfterAudioToggle/
   );
-  assert.match(shortsPageSource, /getVideoAtIndex\(activeIndexRef\.current\) === activeVideo/);
-  assert.match(shortsPageSource, /stabilizeVideoAfterAudioToggle\(\s*activeVideo,\s*canResumeActiveVideo\s*\);/);
-  assert.match(shortsPageSource, /if \(shouldResume\(\) && video\.paused && !video\.ended\) \{/);
-  assert.match(shortsPageSource, /for \(const delay of \[80, 240, 600\]\)/);
-  assert.match(
-    shortsPageSource,
-    /const sharedVideo = iosSharedVideoRef\.current;\s*if \(sharedVideo\) applyVideoMutedState\(sharedVideo, muted\);/
-  );
-  assert.match(shortsPageSource, /\}, \[muted, items\.length, useIOSSharedVideo\]\);/);
+  assert.match(shortsPageOnlySource, /playerPoolRef\.current\?\.getActiveVideo\(\) === activeVideo/);
+  assert.match(playerPoolSource, /if \(shouldResume\(\) && video\.paused && !video\.ended\) \{/);
+  assert.match(playerPoolSource, /for \(const delay of \[80, 240, 600\]\)/);
+  assert.match(shortsPageOnlySource, /playerPoolRef\.current\?\.applyMuted\(muted\);/);
 });
 
 test("mobile shorts keeps system loudness while desktop exposes volume", () => {
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /<button[\s\S]*?className="shorts-header__icon-btn"[\s\S]*?aria-label=\{muted \? "取消静音" : "静音"\}[\s\S]*?handleMuteButtonClick\(\);/
   );
-  assert.doesNotMatch(shortsPageSource, /type="range"/);
-  // 音量条只在当前屏；其余媒体元素由 useShortsMediaVolume 统一同步。
-  assert.match(shortsPageSource, /volume=\{isDesktop && isActiveSlide \? volume : undefined\}/);
+  assert.doesNotMatch(shortsPageOnlySource, /type="range"/);
+  assert.match(shortsPageOnlySource, /volume=\{isDesktop && isActiveSlide \? volume : undefined\}/);
   assert.match(
-    shortsPageSource,
-    /const applyMediaVolume = useShortsMediaVolume\(\s*videoRefs,\s*isDesktop \? volume : undefined\s*\);/
+    shortsPageOnlySource,
+    /playerPoolRef\.current\?\.applyVolume\(isDesktop \? volume : undefined\);/
   );
   assert.doesNotMatch(shortsCssSource, /shorts-header__volume-slider|shorts-header__volume-group/);
-  assert.match(
-    shortsPageSource,
-    /function applyVideoMutedState\(video: HTMLVideoElement, nextMuted: boolean\) \{[\s\S]*?video\.muted = nextMuted;/
-  );
 });
 
 test("Windows viewport resize keeps the current short aligned", () => {
-  assert.match(
-    shortsPageSource,
-    /const isWindowsShortsPlatform = isWindowsPlatform\(\);/
-  );
+  assert.match(shortsPageOnlySource, /const isWindowsShortsPlatform = isWindowsPlatform\(\);/);
   assert.match(
     shortsPlatformSource,
     /function isWindowsPlatform\(\) \{[\s\S]*?\/\^Win\/i\.test\(platform\) \|\| \/\\bWindows\\b\/i\.test\(ua\);/
   );
+  assert.match(shortsPageOnlySource, /const viewportResizeAnchorIndexRef = useRef<number \| null>\(null\);/);
   assert.match(
-    shortsPageSource,
-    /const viewportResizeAnchorIndexRef = useRef<number \| null>\(null\);/
-  );
-  // 页面只负责在尺寸稳定前锁住当前屏；把滚动位置重贴回当前屏由翻页器
-  // 统一负责（行为见 shortsSwipePagerFlow.test.ts），不再有两套几何。
-  assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /const handleViewportResize = \(\) => \{[\s\S]*?viewportResizeAnchorIndexRef\.current = activeIndexRef\.current;[\s\S]*?viewportResizeAnchorIndexRef\.current = null;\s*\}, 240\);/
   );
-  assert.doesNotMatch(shortsPageSource, /alignAnchoredSlide|root\.scrollTop = activeSlide\.offsetTop/);
-  assert.match(
-    shortsPageSource,
-    /window\.addEventListener\("resize", handleViewportResize\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /document\.addEventListener\("fullscreenchange", handleViewportResize\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /const handleSlideIntersections = useCallback\([\s\S]*?if \(\s*viewportResizeAnchorIndexRef\.current !== null \|\|\s*queueTrimInProgressRef\.current\s*\) \{\s*slideVisibilityRef\.current\.clear\(\);\s*return;\s*\}/
-  );
+  assert.doesNotMatch(shortsPageOnlySource, /alignAnchoredSlide|root\.scrollTop = activeSlide\.offsetTop/);
+  assert.match(shortsPageOnlySource, /window\.addEventListener\("resize", handleViewportResize\);/);
+  assert.match(shortsPageOnlySource, /document\.addEventListener\("fullscreenchange", handleViewportResize\);/);
 });
 
 test("shorts sizes the preload gate by bitrate, not by a fixed second count", () => {
-  // 门槛的真实预算是字节数；秒数只是它在某个码率下的换算结果。
-  // 行为用例见 tests/shortsMediaBuffer.test.ts。
   assert.match(mediaBufferSource, /const ACTIVE_PRELOAD_BUFFER_BYTES = 4 \* 1024 \* 1024;/);
   assert.match(mediaBufferSource, /const ACTIVE_PRELOAD_MIN_BUFFER_SECONDS = 4;/);
   assert.match(mediaBufferSource, /const ACTIVE_PRELOAD_BUFFER_SECONDS = 12;/);
@@ -1264,63 +972,28 @@ test("shorts sizes the preload gate by bitrate, not by a fixed second count", ()
     mediaBufferSource,
     /return clamp\(\s*ACTIVE_PRELOAD_BUFFER_BYTES \/ bytesPerSecond,\s*ACTIVE_PRELOAD_MIN_BUFFER_SECONDS,\s*ACTIVE_PRELOAD_BUFFER_SECONDS\s*\);/
   );
-
-  // 每条 slide 用自己的水位，而不是模块级常量
   assert.match(
-    shortsPageSource,
-    /const preloadBufferSeconds = preloadBufferSecondsFor\(\s*averageBytesPerSecond\(item\)\s*\);\s*const preloadKeepSeconds = preloadKeepSecondsFor\(preloadBufferSeconds\);/
+    shortsPlaybackSource,
+    /const preloadBufferSeconds = preloadBufferSecondsFor\(averageBytesPerSecond\(item\)\);\s*const preloadKeepSeconds = preloadKeepSecondsFor\(preloadBufferSeconds\);/
   );
   assert.match(
-    shortsPageSource,
+    shortsPlaybackSource,
     /if \(videoHasComfortableBuffer\(currentVideo, preloadBufferSeconds\)\) \{\s*readyForPreload\(\);\s*\} else if \(videoBufferIsCritical\(currentVideo, preloadKeepSeconds\)\) \{/
   );
-  // 水位变化必须重挂媒体 effect，否则闭包里还是旧阈值
-  assert.match(
-    shortsPageSource,
-    /onSourceCached,\s*preloadBufferSeconds,\s*preloadKeepSeconds,\s*resetLoopRestartState,/
-  );
-
-  // 码率来自后端，元数据缺失时字段被省略，前端按未知码率兜底
-
-
-
-
-
+  assert.match(shortsPlaybackSource, /preloadBufferSeconds,\s*preloadKeepSeconds,/);
   assert.match(shortsItemSource, /sizeBytes\?: number;/);
   assert.match(shortsItemSource, /durationSeconds\?: number;/);
-
-  // ?debug=1 面板要能看到实际生效的门槛，否则真机上无法确认
   assert.match(shortsHudSource, /gate=\$\{preloadBufferSeconds\.toFixed\(1\)\}s rate=/);
 });
 
 test("shorts keeps per-swipe work off the queue length", () => {
-  // ① 观察器只建一次，新批次增量补充；不再每 5 条 disconnect + 整队重挂。
-  assert.match(
-    shortsPageSource,
-    /const slideObserverRef = useRef<IntersectionObserver \| null>\(null\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /const observedSlidesRef = useRef<WeakSet<Element>>\(new WeakSet\(\)\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /slideObserverRef\.current = observer;\s*return \(\) => \{\s*slideObserverRef\.current = null;\s*observedSlidesRef\.current = new WeakSet\(\);\s*observer\.disconnect\(\);\s*slideVisibilityRef\.current\.clear\(\);\s*\};\s*\}, \[handleSlideIntersections\]\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /slides\.forEach\(\(el\) => \{\s*if \(observedSlidesRef\.current\.has\(el\)\) return;\s*observedSlidesRef\.current\.add\(el\);\s*observer\.observe\(el\);\s*\}\);\s*\}, \[items\.length\]\);/
-  );
-  assert.doesNotMatch(
-    shortsPageSource,
-    /slides\.forEach\(\(el\) => observer\.observe\(el\)\);/
-  );
+  // 启用翻页器时跳过 IO，仅在回退模式增量 observe
+  assert.match(shortsPageOnlySource, /if \(usePagerGestures\) return;/);
+  assert.match(shortsPageOnlySource, /const observedSlidesRef = useRef<WeakSet<Element>>\(new WeakSet\(\)\);/);
+  assert.match(shortsSlideSource, /^import \{ memo,/m);
+  assert.match(shortsSlideSource, /function ShortsSlideImpl\(\{/);
+  assert.match(shortsSlideSource, /export const ShortsSlide = memo\(ShortsSlideImpl\);/);
 
-  // ② slide 上 memo，切屏只重渲染 props 真正变了的那几条。
-  assert.match(shortsPageSource, /^import \{\s*memo,/m);
-  assert.match(shortsPageSource, /function ShortsSlideImpl\(\{/);
-  assert.match(shortsPageSource, /const ShortsSlide = memo\(ShortsSlideImpl\);/);
-  // memo 只有在传下去的回调保持稳定时才有意义，逐个钉住依赖为空。
   for (const callback of [
     "handleActiveReadyForPreload",
     "handleActiveNeedsPriority",
@@ -1328,59 +1001,19 @@ test("shorts keeps per-swipe work off the queue length", () => {
     "isVideoPausedByUser",
     "hasLiked",
     "showHud",
+    "commitActiveIndex",
   ]) {
-    // `(?!\n  const )` 把匹配夹在本条声明内部。少了它，非贪婪的 [\s\S]*?
-    // 会一路扫到后面某个不相干的 `[]);`，让断言恒真。
     const declared = new RegExp(
       `const ${callback} = useCallback\\((?:(?!\\n  const )[\\s\\S])*?\\[\\]\\s*\\);`
     );
-    assert.match(shortsPageSource, declared, `${callback} should be [] stable`);
+    assert.match(shortsPageOnlySource, declared, `${callback} should be [] stable`);
   }
 
-  // ③ 备用元素预载不占绘制前的同步块；提升那一条仍然必须是 layout effect。
-  assert.match(
-    shortsPageSource,
-    /useEffect\(\(\) => \{\s*if \(!useIOSSharedVideo \|\| iosStandbyPreloadDisabled\) return;/
-  );
-  // 备用元素始终保留下一条的源，但全速预载受当前视频健康状态控制。
-  assert.doesNotMatch(
-    shortsPageSource,
-    /iosStandbyPreloadDisabled \|\| !activeReadyForPreload/
-  );
-  assert.match(
-    shortsPageSource,
-    /standby\.preload = activeReadyForPreload \? "auto" : "metadata";/
-  );
-  // 拉下字节还不够：video 在真正播放前一直画 poster，要 seek 一次逼出首帧
-  // 预热只针对仍处于备用角色的元素：元数据到达前就被提升为播放元素时，
-  // 迟到的监听不能去 seek 正在起播的视频。
-  assert.match(
-    shortsPageSource,
-    /warmStandbyFirstFrame\(standby, \(\) => iosStandbyVideoRef\.current === standby\);/
-  );
-  assert.match(
-    shortsPageSource,
-    /function warmStandbyFirstFrame\(\s*video: HTMLVideoElement,\s*isStandby: \(\) => boolean\s*\)[\s\S]*?standbyFirstFrameWarmups\.get\(video\)\?\.abort\(\);[\s\S]*?if \(!isStandby\(\)\) \{\s*controller\.abort\(\);\s*return;/
-  );
-  assert.match(
-    shortsPageSource,
-    /video\.addEventListener\("loadedmetadata", nudge, \{\s*once: true,\s*signal: controller\.signal,\s*\}\)/
-  );
-  // 备用元素跟着浏览方向放：只盯 activeIndex+1 的话，往回看每一条都是冷启动。
-  // 方向必须在观察器推进 activeIndexRef 之前、拿旧索引比较；之后的 layout
-  // effect 读到的已经是新值，永远比较不出差别（往回看全部冷启动的根因）。
-  // 队列裁剪与重置不经过观察器，因此不会改动方向。
-  assert.match(shortsPageSource, /const browseDirectionRef = useRef\(1\);/);
-  assert.match(
-    shortsPageSource,
-    /const previousIndex = activeIndexRef\.current;\s*if \(bestIndex >= 0 && bestIndex !== previousIndex\) \{[\s\S]*?browseDirectionRef\.current = bestIndex > previousIndex \? 1 : -1;\s*activeIndexRef\.current = bestIndex;/
-  );
-  const directionWrites = shortsPageSource.match(/browseDirectionRef\.current = /g) ?? [];
-  assert.equal(directionWrites.length, 2, "only the observer and the queue reset set the direction");
-  assert.match(
-    shortsPageSource,
-    /useLayoutEffect\(\(\) => \{\s*if \(!useIOSSharedVideo\) return;\s*const item = items\[activeIndex\];/
-  );
+  // 活跃同步用 layout effect（绘制前就位），备用预载用普通 effect（不阻挡切屏帧）。
+  assert.match(shortsPageOnlySource, /useLayoutEffect\(\(\) => \{\s*playerPoolRef\.current\?\.syncActive\(/);
+  assert.match(shortsPageOnlySource, /useEffect\(\(\) => \{\s*playerPoolRef\.current\?\.syncStandby\(/);
+  assert.match(playerPoolSource, /warmStandbyFirstFrame\(/);
+  assert.match(shortsPageOnlySource, /const browseDirectionRef = useRef<-1 \| 1>\(1\);/);
 });
 
 test("shorts navigation applies the fullscreen entry policy and exits before explicit route changes", () => {
@@ -1388,24 +1021,21 @@ test("shorts navigation applies the fullscreen entry policy and exits before exp
   assert.match(mainNavSource, /requestShortsFullscreenOnEntry\(\)/);
   assert.doesNotMatch(mainNavSource, /\brequestShortsFullscreen\(\)/);
   assert.match(
-    shortsPageSource,
+    shortsPageOnlySource,
     /<Link\s*to="\/"[\s\S]*?className="shorts-header__back"[\s\S]*?onClick=\{handleBackToHomeClick\}/
   );
   assert.doesNotMatch(shortsPageSource, /shorts-slide__title-link/);
-  assert.match(
-    shortsPageSource,
-    /<Link\s+to=\{detailPath\}\s+className="shorts-drive-badge"/
-  );
+  assert.match(shortsActionRailSource, /<Link\s+to=\{detailPath\}\s+className="shorts-drive-badge"/);
 });
 
 test("shorts page offers native fullscreen only when the browser supports it", () => {
-  assert.match(shortsPageSource, /const activeIndexRef = useRef\(0\)/);
+  assert.match(shortsPageOnlySource, /const activeIndexRef = useRef\(0\)/);
   assert.match(shortsCssSource, /\.shorts-page \{[\s\S]*height:\s*100svh/);
-  assert.match(shortsPageSource, /html\.style\.overflow = "hidden"/);
-  assert.match(shortsPageSource, /body\.style\.overflow = "hidden"/);
-  assert.match(shortsPageSource, /body\.style\.background = "#000"/);
-  assert.doesNotMatch(shortsPageSource, /Minimize/);
-  assert.match(shortsPageSource, /fullscreenSupported && !isFullscreen && \(/);
-  assert.match(shortsPageSource, /aria-label="进入全屏"/);
-  assert.doesNotMatch(shortsPageSource, /e\.key === "f"/);
+  assert.match(shortsPageOnlySource, /html\.style\.overflow = "hidden"/);
+  assert.match(shortsPageOnlySource, /body\.style\.overflow = "hidden"/);
+  assert.match(shortsPageOnlySource, /body\.style\.background = "#000"/);
+  assert.doesNotMatch(shortsPageOnlySource, /Minimize/);
+  assert.match(shortsPageOnlySource, /fullscreenSupported && !isFullscreen && \(/);
+  assert.match(shortsPageOnlySource, /aria-label="进入全屏"/);
+  assert.doesNotMatch(shortsPageOnlySource, /e\.key === "f"/);
 });

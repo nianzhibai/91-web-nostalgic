@@ -438,6 +438,14 @@ const shortsPageSource = readFileSync(
   new URL("../src/pages/ShortsPage.tsx", import.meta.url),
   "utf8"
 );
+const shortsProgressBarSource = readFileSync(
+  new URL("../src/shorts/ShortsSlideProgressBar.tsx", import.meta.url),
+  "utf8"
+);
+const shortsFormatSource = readFileSync(
+  new URL("../src/shorts/shortsFormat.ts", import.meta.url),
+  "utf8"
+);
 
 test("taking over the gesture also turns off the browser's own scrolling", () => {
   const pagedRule = /^\.shorts-feed\.is-pager-driven \{[\s\S]*?\}/m.exec(shortsCss);
@@ -473,8 +481,9 @@ test("the shorts page wires the pager to the same scroll container", () => {
     shortsPageSource,
     /className=\{`shorts-feed\$\{usePagerGestures \? " is-pager-driven" : ""\}`\}/
   );
-  // activeIndex 仍然只由 IntersectionObserver 决定，播放/预载链路不变
-  assert.doesNotMatch(shortsPageSource, /pager[\s\S]{0,40}setActiveIndex/i);
+  // 启用自定义翻页器时由翻页器落点直接提交 activeIndex（单一真相源），
+  // IntersectionObserver 仅在 ?shortsPager=0 回退原生滚动时启用。
+  assert.match(shortsPageSource, /onActiveIndexCommit:\s*commitActiveIndex/);
 });
 
 test("every slide lives inside the transform track", () => {
@@ -502,9 +511,9 @@ test("the track carries no layer hint while the feed is at rest", () => {
 });
 
 test("the progress bar keeps the whole finger to itself", () => {
-  assert.match(shortsPageSource, /data-shorts-no-swipe=""/);
+  assert.match(shortsProgressBarSource, /data-shorts-no-swipe=""/);
   const progressBlock = /className=\{`shorts-slide__progress [\s\S]*?onPointerDown/.exec(
-    shortsPageSource
+    shortsProgressBarSource
   );
   assert.ok(progressBlock, "progress bar block should exist");
   assert.match(progressBlock[0], /data-shorts-no-swipe=""/);
@@ -518,9 +527,9 @@ test("queue trimming re-anchors without discarding the in-flight offset", () => 
     shortsPageSource,
     /readShortsSlideTopWithinTrack\(slide, track\) \+ pending\.offsetWithinAnchor/
   );
-  assert.match(shortsPageSource, /slideTop: readShortsSlideTopWithinTrack\(slide, track\)/);
+  assert.match(shortsFormatSource, /slideTop: track\s*\?\s*readShortsSlideTopWithinTrack\(slide, track\)/);
   assert.doesNotMatch(
-    shortsPageSource,
+    shortsPageSource + shortsFormatSource,
     /slideTop:[\s\S]{0,80}getBoundingClientRect\(\)\.top - base/
   );
 });
