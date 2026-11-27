@@ -9976,7 +9976,11 @@ body.admin-logs-fullscreen-active {
   }
 }
 
-.admin-log-row.is-warning {
+.admin-log-row.is-debug {
+  color: var(--text-muted);
+}
+
+.admin-log-row.is-warn {
   border-left-color: var(--warning);
 }
 
@@ -10018,6 +10022,12 @@ body.admin-logs-fullscreen-active {
   font-weight: var(--weight-bold);
 }
 
+.admin-log-badge.is-debug {
+  border-color: var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-faint);
+}
+
 .admin-log-badge.is-info,
 .admin-log-badge.is-status-3 {
   border-color: color-mix(in srgb, var(--info) 28%, transparent);
@@ -10025,7 +10035,7 @@ body.admin-logs-fullscreen-active {
   color: var(--info);
 }
 
-.admin-log-badge.is-warning,
+.admin-log-badge.is-warn,
 .admin-log-badge.is-status-4 {
   border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   background: var(--warning-soft);

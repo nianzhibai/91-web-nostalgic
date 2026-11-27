@@ -44,6 +44,8 @@ export const {
   checkUpdate,
   logQueryParams,
   listLogs,
+  getLogsMeta,
+  logStreamURL,
   downloadLogs,
   clearLogs,
   listBackups,
