@@ -15,6 +15,7 @@ import { isVideoReturnPath, routeToPath } from "@/lib/videoReturnPath";
 import { createVideoDetailNavigationState } from "@/lib/videoListingBackground";
 import { PreviewVideo } from "./PreviewVideo";
 import { PreviewLoader } from "./PreviewLoader";
+import { Tooltip } from "./Tooltip";
 import { VideoThumbnail } from "./VideoThumbnail";
 
 type Props = {
@@ -132,13 +133,14 @@ export const VideoCard = memo(function VideoCard({
           )}
 
           {video.sourceLabel && (
-            <span
-              className={`source-badge${hasOriginalBadge ? " source-badge--stacked" : ""}`}
-              data-kind={sourceKindFromLabel(video.sourceLabel)}
-              title={`来源：${video.sourceLabel}`}
-            >
-              <span className="source-badge__label">{video.sourceLabel}</span>
-            </span>
+            <Tooltip label={`来源：${video.sourceLabel}`} overflowOnly>
+              <span
+                className={`source-badge${hasOriginalBadge ? " source-badge--stacked" : ""}`}
+                data-kind={sourceKindFromLabel(video.sourceLabel)}
+              >
+                <span className="source-badge__label">{video.sourceLabel}</span>
+              </span>
+            </Tooltip>
           )}
 
           <span className="duration">{formatVideoDuration(video.duration)}</span>
@@ -162,13 +164,15 @@ export const VideoCard = memo(function VideoCard({
           onFocus={preloadVideoDetailPage}
           onClick={handleDetailNavigation}
         >
-          <h3 className="video-title" title={video.title}>
-            {video.title}
-          </h3>
+          <Tooltip label={video.title} overflowOnly>
+            <h3 className="video-title">
+              {video.title}
+            </h3>
+          </Tooltip>
         </Link>
 
         <div className="video-meta">
-          <span className="video-meta__date" title={video.publishedAt}>
+          <span className="video-meta__date">
             添加时间: {video.publishedAt}
           </span>
           <div className="video-meta__row">

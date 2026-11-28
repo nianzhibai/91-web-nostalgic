@@ -29,6 +29,8 @@ function TooltipTiming({ children }: { children: ReactNode }) {
  * neighbouring trigger shows its hint without waiting again.
  */
 export function TooltipProvider({ children }: { children: ReactNode }) {
+  const shared = useContext(SharedTooltipContext);
+  if (shared) return <>{children}</>;
   return (
     <SharedTooltipContext.Provider value>
       <TooltipTiming>{children}</TooltipTiming>

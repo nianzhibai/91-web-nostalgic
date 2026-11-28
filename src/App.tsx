@@ -16,6 +16,7 @@ import {
   useNavigationType,
   type Location,
 } from "react-router";
+import { TooltipProvider } from "@/components/Tooltip";
 import { VideoDetailLoading } from "@/components/VideoDetailLoading";
 import { useAuth } from "@/admin/AuthContext";
 import { RequireAuth } from "@/admin/RequireAuth";
@@ -419,7 +420,7 @@ export default function App() {
   );
 
   return (
-    <>
+    <TooltipProvider>
       <VideoReturnPathRecorder />
       {listingLocation ? (
         <RetainedListingSurface
@@ -430,6 +431,6 @@ export default function App() {
         <OtherRoutes />
       )}
       {listingBackground && <VideoDetailForeground />}
-    </>
+    </TooltipProvider>
   );
 }

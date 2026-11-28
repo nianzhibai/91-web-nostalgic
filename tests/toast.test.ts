@@ -37,6 +37,7 @@ test("toast copy and close actions are separate native buttons", () => {
   assert.equal(buttons.length, 2);
   assert.match(buttons[0], /type="button"/);
   assert.match(buttons[0], /aria-label="复制提示：任务已提交"/);
+  assert.doesNotMatch(buttons[0], /\btitle=/);
   assert.match(buttons[0], /任务已提交<\/span>/);
   assert.match(buttons[1], /type="button"/);
   assert.match(buttons[1], /aria-label="关闭提示"/);

@@ -26,6 +26,7 @@ import {
 } from "@/lib/videoListingBackground";
 import { PreviewVideo } from "./PreviewVideo";
 import { PreviewLoader } from "./PreviewLoader";
+import { Tooltip } from "./Tooltip";
 import { VideoRailMobileHeading } from "./VideoRailMobileHeading";
 import { VideoRailRowsSkeleton } from "./VideoRailSkeleton";
 import { VideoThumbnail } from "./VideoThumbnail";
@@ -492,13 +493,14 @@ function RecommendedItemContent(
           )}
         </div>
         <div className="vd-rail__body">
-          <h3
-            className="vd-rail__title"
-            title={video.title}
-            onClick={() => setTitleClicked(true)}
-          >
-            {video.title}
-          </h3>
+          <Tooltip label={video.title} overflowOnly>
+            <h3
+              className="vd-rail__title"
+              onClick={() => setTitleClicked(true)}
+            >
+              {video.title}
+            </h3>
+          </Tooltip>
           <div className="vd-rail__meta">
             {author && <span className="vd-rail__author">{author}</span>}
             {variant === "collection" ? (

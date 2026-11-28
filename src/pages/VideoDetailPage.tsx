@@ -13,6 +13,7 @@ import {
   useParams,
 } from "react-router";
 import { AppShell } from "@/components/AppShell";
+import { Tooltip } from "@/components/Tooltip";
 import { VideoDetailLoading } from "@/components/VideoDetailLoading";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { VideoActions } from "@/components/VideoActions";
@@ -688,12 +689,11 @@ function VideoDetailContent({ id }: { id?: string }) {
                       key={`${source.driveId}:${source.fileId}`}
                       className="vd-delete-preview-item"
                     >
-                      <span
-                        className="vd-delete-preview-name"
-                        title={source.fileName}
-                      >
-                        {source.fileName || source.fileId}
-                      </span>
+                      <Tooltip label={source.fileName} overflowOnly>
+                        <span className="vd-delete-preview-name">
+                          {source.fileName || source.fileId}
+                        </span>
+                      </Tooltip>
                       <span className="vd-delete-preview-meta">
                         <span>{deleteDriveNames.get(source.driveId) ?? source.driveId}</span>
                         {index === 0 && (

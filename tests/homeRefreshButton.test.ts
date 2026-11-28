@@ -65,8 +65,10 @@ test("home page refresh button shares back-to-top slot until back-to-top is visi
   assert.doesNotMatch(homePageSource, /HOME_RECENT_KEY/);
   assert.doesNotMatch(homePageSource, /loadRecentHomeVideoIds/);
   assert.doesNotMatch(homePageSource, /rememberHomeVideos/);
+  assert.match(homePageSource, /<Tooltip label="刷新首页" side="left">/);
   assert.match(homePageSource, /className=\{`home-refresh \$\{refreshing \? "is-refreshing" : ""\}`\}/);
   assert.match(homePageSource, /aria-label="刷新首页"/);
+  assert.doesNotMatch(homePageSource, /title="刷新首页"/);
   assert.match(homePageSource, /<RefreshCw size=\{18\} \/>/);
 
   const refresh = ruleBody(layoutCss, ".home-refresh");

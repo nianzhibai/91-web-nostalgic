@@ -70,7 +70,6 @@ export function Toast({
           type="button"
           className="toast__copy"
           aria-label={`复制提示：${toast.text}`}
-          title="点击复制提示"
           disabled={isLeaving}
           onClick={() => void copyText()}
         >

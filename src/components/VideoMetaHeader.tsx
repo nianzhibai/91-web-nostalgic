@@ -1,6 +1,7 @@
 import { CalendarDays, Eye } from "lucide-react";
 import type { VideoDetail } from "@/types";
 import { formatCount } from "@/lib/format";
+import { Tooltip } from "./Tooltip";
 
 type Props = {
   video: VideoDetail;
@@ -41,9 +42,11 @@ export function VideoMetaHeader({ video }: Props) {
         </ul>
       </div>
 
-      <h1 className="vd-header__title" title={video.title}>
-        {video.title}
-      </h1>
+      <Tooltip label={video.title} overflowOnly>
+        <h1 className="vd-header__title">
+          {video.title}
+        </h1>
+      </Tooltip>
     </header>
   );
 }
