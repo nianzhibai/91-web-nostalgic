@@ -85,7 +85,7 @@ test("admin log viewer is reachable from the authenticated admin layout", () => 
   assert.match(logsPageSource, /\{ value: "app", label: "应用" \}/);
   assert.match(logsPageSource, /\{ value: "http", label: "访问" \}/);
   assert.match(logsPageSource, /状态码/);
-  assert.match(logsPageSource, /组件/);
+  assert.doesNotMatch(logsPageSource, /组件|setComponent/);
   assert.match(logsPageSource, /刷新日志[\s\S]*?下载日志[\s\S]*?清空日志[\s\S]*?全屏查看/);
   assert.match(logsPageSource, /api\.clearLogs\(\)/);
   assert.match(logsPageSource, /meta\?\.writeHealth\?\.lastError/);
@@ -252,7 +252,6 @@ test("admin log filters run locally across structured fields and attrs", () => {
     filterRuntimeLogEntries(entries, {
       source: "",
       level: "",
-      component: "",
       method: "",
       status: "",
       query: "",
@@ -261,7 +260,6 @@ test("admin log filters run locally across structured fields and attrs", () => {
 
   assert.deepEqual(filter({ source: "app" }), [1]);
   assert.deepEqual(filter({ level: "debug" }), [1]);
-  assert.deepEqual(filter({ component: "scan" }), [1]);
   assert.deepEqual(filter({ method: "POST" }), [2]);
   assert.deepEqual(filter({ status: "4xx" }), [2]);
   assert.deepEqual(filter({ status: "5xx" }), [3]);

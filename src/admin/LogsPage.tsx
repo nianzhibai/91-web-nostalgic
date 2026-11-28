@@ -197,7 +197,6 @@ export function structuredHTTPAccessLog(
 export type RuntimeLogViewFilters = {
   source: api.AdminLogSource | "";
   level: api.AdminLogLevel | "";
-  component?: string;
   method: api.AdminLogMethod | "";
   status?: string;
   query: string;
@@ -217,12 +216,10 @@ export function filterRuntimeLogEntries(
   filters: RuntimeLogViewFilters
 ) {
   const query = filters.query.trim().toLowerCase();
-  const component = filters.component?.trim().toLowerCase() ?? "";
   const statusFilter = filters.status?.trim() ?? "";
   return entries.filter((entry) => {
     if (filters.source && entry.source !== filters.source) return false;
     if (filters.level && entry.level !== filters.level) return false;
-    if (component && (entry.component ?? "").toLowerCase() !== component) return false;
     if (filters.method && entry.http?.method !== filters.method) return false;
     if (statusFilter && !matchesStatusFilter(entry.http?.status, statusFilter)) return false;
     if (!query) return true;
@@ -289,7 +286,6 @@ export function LogsPage() {
   const routeActive = useAdminRouteActive();
   const [source, setSource] = useState<api.AdminLogSource | "">("");
   const [level, setLevel] = useState<api.AdminLogLevel | "">("");
-  const [component, setComponent] = useState("");
   const [status, setStatus] = useState("");
   const [method, setMethod] = useState<api.AdminLogMethod | "">("");
   const [search, setSearch] = useState("");
@@ -319,11 +315,10 @@ export function LogsPage() {
   const filters = useMemo<api.AdminLogFilters>(() => ({
     source: source || undefined,
     level: level || undefined,
-    component: component || undefined,
     status: status || undefined,
     method: method || undefined,
     query: serverSearch,
-  }), [source, level, component, status, method, serverSearch]);
+  }), [source, level, status, method, serverSearch]);
   const {
     snapshot,
     meta,
@@ -348,14 +343,13 @@ export function LogsPage() {
       filterRuntimeLogEntries(bufferedEntries, {
         source,
         level,
-        component,
         status,
         method,
         query: deferredSearch,
       }),
-    [bufferedEntries, component, deferredSearch, level, method, source, status]
+    [bufferedEntries, deferredSearch, level, method, source, status]
   );
-  const filterViewKey = `${source}\u0000${level}\u0000${component}\u0000${status}\u0000${method}\u0000${deferredSearch}\u0000${viewingHistory ? snapshot?.entries[0]?.id : "latest"}`;
+  const filterViewKey = `${source}\u0000${level}\u0000${status}\u0000${method}\u0000${deferredSearch}\u0000${viewingHistory ? snapshot?.entries[0]?.id : "latest"}`;
 
   useLayoutEffect(() => {
     if (!fullscreenActive) return;
@@ -497,11 +491,9 @@ export function LogsPage() {
   const activeStructuredFilterCount =
     Number(Boolean(source)) +
     Number(Boolean(level)) +
-    Number(Boolean(component)) +
     Number(Boolean(status)) +
     Number(Boolean(method));
-  const hasFilters = Boolean(source || level || component || status || method || deferredSearch);
-  const availableComponents = meta?.components ?? [];
+  const hasFilters = Boolean(source || level || status || method || deferredSearch);
   const rawVisibleText = useMemo(
     () => entries.map(formatRawLine).join("\n"),
     [entries]
@@ -610,7 +602,6 @@ export function LogsPage() {
                   onClick={() => {
                     setSource("");
                     setLevel("");
-                    setComponent("");
                     setStatus("");
                     setMethod("");
                   }}
@@ -669,33 +660,6 @@ export function LogsPage() {
                   ))}
                 </div>
               </div>
-
-              {availableComponents.length > 0 && (
-                <div className="admin-log-filter-group">
-                  <span className="admin-log-filter-label">组件</span>
-                  <div className="admin-log-filter-chips">
-                    <button
-                      type="button"
-                      className={`admin-log-filter-chip ${component === "" ? "is-active" : ""}`}
-                      aria-pressed={component === ""}
-                      onClick={() => setComponent("")}
-                    >
-                      ALL
-                    </button>
-                    {availableComponents.map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className={`admin-log-filter-chip ${component === name ? "is-active" : ""}`}
-                        aria-pressed={component === name}
-                        onClick={() => setComponent(name)}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
 
             </div>
           )}
