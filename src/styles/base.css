@@ -191,3 +191,13 @@ a:focus-visible {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
 }
+
+/* ----- PWA 独立窗口交互细节 ----- */
+html[data-display-mode="standalone"] .main-nav,
+html[data-display-mode="standalone"] button,
+html[data-display-mode="standalone"] .video-card__thumb,
+html[data-display-mode="standalone"] .video-card__thumb img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

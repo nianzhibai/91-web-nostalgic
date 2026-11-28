@@ -7,6 +7,7 @@ import { AuthProvider } from "./admin/AuthContext";
 import { syncThemeFromServer } from "./lib/theme";
 import { initializeListingScrollRestore } from "./lib/listingScrollRestore";
 import { initializeControlFocus } from "./lib/controlFocus";
+import { initializePwaEnvironment } from "./lib/pwa";
 import { observeNavigationHistory } from "./lib/navigationHistory";
 
 import "./styles/tokens.css";
@@ -25,6 +26,7 @@ syncThemeFromServer();
 
 initializeListingScrollRestore(window);
 initializeControlFocus(document);
+initializePwaEnvironment(window, document);
 
 const router = createBrowserRouter([
   {

@@ -11,6 +11,21 @@
   -webkit-backdrop-filter: saturate(160%) blur(16px);
 }
 
+/*
+ * iOS black-translucent 状态栏在启动时固定为浅色文字；亮色主题下为顶部安全区
+ * 补充一层柔和深色托底，保证状态栏时间与信号清晰可读（非刘海设备高度为 0）。
+ */
+html[data-theme="light"][data-display-mode="standalone"] .main-nav::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: linear-gradient(180deg, rgba(42, 24, 32, 0.72) 0%, rgba(42, 24, 32, 0.42) 100%);
+  pointer-events: none;
+}
+
 .main-nav__inner {
   display: flex;
   align-items: center;

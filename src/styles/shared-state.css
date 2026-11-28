@@ -234,3 +234,91 @@
     width: auto;
   }
 }
+
+/* ----- PWA 网络状态与冷启动恢复浮条 ----- */
+.pwa-offline-banner {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--glass-nav);
+  backdrop-filter: saturate(160%) blur(18px);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-medium);
+  pointer-events: none;
+  animation: toast-in var(--duration-normal) var(--ease-out);
+}
+
+.pwa-offline-banner svg {
+  flex: none;
+  color: var(--warning);
+}
+
+.pwa-resume-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-overlay);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 32px);
+  padding: 5px 6px 5px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-accent);
+  background: var(--glass-nav);
+  backdrop-filter: saturate(160%) blur(18px);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-lg);
+  animation: toast-in var(--duration-normal) var(--ease-out);
+}
+
+.pwa-resume-pill__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+
+.pwa-resume-pill__action svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.pwa-resume-pill__close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pwa-resume-pill__action:hover {
+    color: var(--accent);
+  }
+
+  .pwa-resume-pill__close:hover {
+    background: var(--bg-hover);
+    color: var(--text-strong);
+  }
+}

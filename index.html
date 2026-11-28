@@ -28,6 +28,15 @@
           if (t === "light" || t === "dark") theme = t;
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", theme);
+        var standalone =
+          navigator.standalone === true ||
+          (window.matchMedia &&
+            (window.matchMedia("(display-mode: standalone)").matches ||
+              window.matchMedia("(display-mode: fullscreen)").matches));
+        document.documentElement.setAttribute(
+          "data-display-mode",
+          standalone ? "standalone" : "browser"
+        );
         // 与 src/lib/theme.ts 中的 THEME_COLORS 保持一致。
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", theme === "light" ? "#fff5f7" : "#0b0c10");

@@ -1,5 +1,6 @@
 // 短视频页的平台 / 浏览器形态探测。这些判定在页面生命周期内视为常量，
 // ShortsPage 在渲染前各调用一次并按结果选择播放分支。
+import { isStandaloneDisplayMode } from "@/lib/pwa";
 
 export function shouldUseDocumentScrollForShorts() {
   return isIPhoneBrowserShell();
@@ -73,16 +74,4 @@ function isIPhoneBrowserShell() {
   }
   const ua = navigator.userAgent || "";
   return /\biPhone\b|\biPod\b/.test(ua) && !isStandaloneDisplayMode();
-}
-
-function isStandaloneDisplayMode() {
-  if (typeof window === "undefined" || typeof navigator === "undefined") {
-    return false;
-  }
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return (
-    nav.standalone === true ||
-    window.matchMedia?.("(display-mode: standalone)").matches === true ||
-    window.matchMedia?.("(display-mode: fullscreen)").matches === true
-  );
 }

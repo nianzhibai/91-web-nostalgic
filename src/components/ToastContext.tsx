@@ -57,6 +57,10 @@ export function useToast(): Ctx {
   return ctx;
 }
 
+export function useOptionalToast(): Ctx | null {
+  return useContext(ToastCtx);
+}
+
 // 小工具：自动关闭的 toast 倒计时，用于某些异步提示展示后返回
 export function useFlashError(): [string | null, (msg: string | null) => void] {
   const [err, setErr] = useState<string | null>(null);

@@ -23,6 +23,8 @@ import {
   disposeVideoSource,
   setVideoSourceActive,
 } from "@/lib/videoSource";
+import { bindVideoMediaSession } from "@/lib/mediaSession";
+import { bindPlaybackWakeLock } from "@/lib/wakeLock";
 import {
   averageBytesPerSecond,
   clamp,
@@ -710,6 +712,46 @@ function ShortsPlayback({
   useEffect(() => {
     playerPoolRef.current?.applyVolume(isDesktop ? volume : undefined);
   }, [isDesktop, volume]);
+
+  // 将当前活跃短视频接入系统媒体控制（锁屏/耳机线控切条）和播放期防息屏。
+  useEffect(() => {
+    const activeItem = items[activeIndex];
+    const activeVideo = playerPoolRef.current?.getActiveVideo();
+    if (!activeItem || !activeVideo) return;
+
+    const mediaSession = bindVideoMediaSession(activeVideo, {
+      title: activeItem.title || "短视频",
+      artworkSrc: activeItem.poster,
+      onPlay: () => {
+        setUserPausedForIndex(activeIndex, false);
+        void activeVideo.play().catch(() => undefined);
+      },
+      onPause: () => {
+        setUserPausedForIndex(activeIndex, true);
+        activeVideo.pause();
+      },
+      onPreviousTrack:
+        activeIndex > 0
+          ? () => {
+              const target = adjacentShortsSlide(getActiveSlideElement(), -1);
+              if (target) goToSlide(target);
+            }
+          : undefined,
+      onNextTrack:
+        activeIndex < items.length - 1
+          ? () => {
+              const target = adjacentShortsSlide(getActiveSlideElement(), 1);
+              if (target) goToSlide(target);
+            }
+          : undefined,
+    });
+    const unbindWakeLock = bindPlaybackWakeLock(activeVideo);
+
+    return () => {
+      unbindWakeLock();
+      mediaSession.dispose();
+    };
+  }, [activeIndex, activeItemKey, getActiveSlideElement, goToSlide, items, setUserPausedForIndex]);
 
   useLayoutEffect(() => {
     return () => {

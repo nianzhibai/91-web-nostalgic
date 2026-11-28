@@ -50,6 +50,11 @@ import {
   isPortraitVideo,
   TripleScreenRenderer,
 } from "@/lib/tripleScreen";
+import {
+  bindVideoMediaSession,
+  type VideoMediaSessionHandle,
+} from "@/lib/mediaSession";
+import { bindPlaybackWakeLock } from "@/lib/wakeLock";
 import type { VideoSubtitle } from "@/types";
 import "@/styles/video-player.css";
 
@@ -223,6 +228,7 @@ export function VideoPlayer({
 }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const artRef = useRef<Artplayer | null>(null);
+  const mediaSessionRef = useRef<VideoMediaSessionHandle | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const pendingPreviewRatioRef = useRef<number | null>(null);
   const previewSrcRef = useRef(previewSrc);
@@ -273,6 +279,7 @@ export function VideoPlayer({
       title,
       loadSubtitlesRef,
       artRef,
+      mediaSessionRef,
       playedRef,
       onFirstPlayRef,
       onError: setPlayerError,
@@ -292,6 +299,7 @@ export function VideoPlayer({
     if (!art) return;
     art.poster = poster;
     art.video.setAttribute("aria-label", title);
+    mediaSessionRef.current?.updateMetadata({ title, artworkSrc: poster });
   }, [poster, title]);
 
   useEffect(() => {
@@ -398,6 +406,7 @@ function mountArtPlayer({
   loadSubtitlesRef,
   title,
   artRef,
+  mediaSessionRef,
   playedRef,
   onFirstPlayRef,
   onError,
@@ -413,6 +422,7 @@ function mountArtPlayer({
   loadSubtitlesRef: MutableRefObject<Props["loadSubtitles"]>;
   title: string;
   artRef: MutableRefObject<Artplayer | null>;
+  mediaSessionRef: MutableRefObject<VideoMediaSessionHandle | null>;
   playedRef: MutableRefObject<boolean>;
   onFirstPlayRef: MutableRefObject<Props["onFirstPlay"]>;
   onError: (error: PlayerError | null) => void;
@@ -678,6 +688,19 @@ function mountArtPlayer({
   const unbindOrientationToggle = enableOrientationControl
     ? bindOrientationToggle(art)
     : noop;
+  const mediaSession = bindVideoMediaSession(video, {
+    title,
+    artworkSrc: poster,
+    seekStepSeconds: KEYBOARD_SEEK_SECONDS,
+    onPlay: () => {
+      void art.play();
+    },
+    onPause: () => {
+      art.pause();
+    },
+  });
+  mediaSessionRef.current = mediaSession;
+  const unbindWakeLock = bindPlaybackWakeLock(video);
 
   mount.addEventListener("contextmenu", preventContextMenu);
 
@@ -722,6 +745,11 @@ function mountArtPlayer({
     unbindFullscreenSubtitleLayout();
     unbindTripleScreen();
     unbindOrientationToggle();
+    unbindWakeLock();
+    mediaSession.dispose();
+    if (mediaSessionRef.current === mediaSession) {
+      mediaSessionRef.current = null;
+    }
     setPlayerFastRateHint(art, false);
     mount.removeEventListener("contextmenu", preventContextMenu);
     if (useTypedMp4Source) clearTypedMp4Source(video);

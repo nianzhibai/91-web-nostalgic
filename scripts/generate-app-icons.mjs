@@ -1,7 +1,8 @@
 // Rebuild home-screen icons from the original logo without redrawing it.
 // Run `node scripts/generate-app-icons.mjs`; ffmpeg must be installed.
-// Publish the shared artwork with purpose "any": Chrome's shortcut and WebAPK
-// paths apply different adaptive scaling when the same image is "maskable".
+// Keep "any" and "maskable" icons as separate images: Chrome's shortcut and
+// WebAPK paths apply different adaptive scaling when the same image is reused
+// as "maskable", while a dedicated safe-zone asset avoids cropping on Android.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,9 @@ const size = 512;
 // The original red outline reaches 43.4% of the canvas width from the center.
 // This scale leaves room for launchers that display circular icon shapes.
 const markSize = 460;
+// Maskable icons must keep the mark inside the central 80% safe circle (~409px).
+// Scaling the mark to 360px keeps the red outline comfortably inside that zone.
+const maskableMarkSize = 360;
 const count = size * size;
 const sourceFile = readFileSync(sourcePath);
 if (sourceFile.readUInt32BE(16) !== size || sourceFile.readUInt32BE(20) !== size) {
@@ -95,20 +99,26 @@ for (let index = 0; index < count; index++) backgroundColor.copy(background, ind
 
 const workDir = mkdtempSync(join(tmpdir(), "91-app-icons-"));
 const masterPath = join(publicDir, "app-icon-512-v4.png");
+const maskablePath = join(publicDir, "app-icon-512-maskable-v4.png");
 try {
   const backgroundPath = join(workDir, "background.rgba");
   const cutoutPath = join(workDir, "mark.rgba");
   writeFileSync(backgroundPath, background);
   writeFileSync(cutoutPath, cutout);
   const rawInput = ["-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "512x512"];
-  ffmpeg([
-    ...rawInput, "-i", backgroundPath,
-    ...rawInput, "-i", cutoutPath,
-    "-filter_complex",
-    `[1:v]scale=${markSize}:${markSize}:flags=lanczos[mark];[0:v][mark]overlay=(W-w)/2:(H-h)/2:format=rgb`,
-    "-frames:v", "1", "-update", "1", "-pix_fmt", "rgb24",
-    "-compression_level", "9", "-y", masterPath,
-  ]);
+  for (const [targetSize, targetPath] of [
+    [markSize, masterPath],
+    [maskableMarkSize, maskablePath],
+  ]) {
+    ffmpeg([
+      ...rawInput, "-i", backgroundPath,
+      ...rawInput, "-i", cutoutPath,
+      "-filter_complex",
+      `[1:v]scale=${targetSize}:${targetSize}:flags=lanczos[mark];[0:v][mark]overlay=(W-w)/2:(H-h)/2:format=rgb`,
+      "-frames:v", "1", "-update", "1", "-pix_fmt", "rgb24",
+      "-compression_level", "9", "-y", targetPath,
+    ]);
+  }
   for (const [dimension, name] of [
     [192, "app-icon-192-v4.png"],
     [180, "apple-touch-icon-v4.png"],

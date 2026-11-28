@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NavLink, useLocation } from "react-router";
 import {
+  Download,
   LogOut,
   X,
 } from "lucide-react";
 import brandIconUrl from "@/assets/brand-icon.png";
 import { useAuth } from "@/admin/AuthContext";
+import { useOptionalToast } from "@/components/ToastContext";
 import { UploadIcon } from "@/components/icons/UploadIcon";
 import { VideoIcon } from "@/components/icons/VideoIcon";
+import {
+  getPwaInstallSnapshot,
+  subscribePwaInstallState,
+  triggerPwaInstallPrompt,
+} from "@/lib/pwa";
 import { requestShortsFullscreenOnEntry } from "@/shorts/fullscreen";
 import { useNativeBackHandler } from "@/lib/useNativeBack";
 
@@ -82,9 +89,26 @@ export function MainNav() {
   const menuRef = useRef<HTMLUListElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const { status, isAdmin, logout } = useAuth();
+  const toast = useOptionalToast();
+  const pwaInstall = useSyncExternalStore(
+    subscribePwaInstallState,
+    getPwaInstallSnapshot,
+    getPwaInstallSnapshot
+  );
   useNativeBackHandler(open, () => setOpen(false), "menu");
 
   const items = isAdmin ? [...navItems, uploadNavItem, adminNavItem] : navItems;
+
+  const handleInstallClick = async () => {
+    setOpen(false);
+    if (pwaInstall.action === "prompt") {
+      await triggerPwaInstallPrompt();
+      return;
+    }
+    if (pwaInstall.action === "ios-guide") {
+      toast?.show("点击底部「分享」按钮，选择「添加到主屏幕」即可安装", "info");
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -145,6 +169,20 @@ export function MainNav() {
               </NavLink>
             </li>
           ))}
+          {pwaInstall.action !== "none" && (
+            <li role="none">
+              <button
+                type="button"
+                className="main-nav__link"
+                role="menuitem"
+                disabled={pwaInstall.installing}
+                onClick={() => void handleInstallClick()}
+              >
+                <Download size={16} />
+                安装
+              </button>
+            </li>
+          )}
           {status === "authed" && !isAdmin && (
             <li role="none">
               <button
