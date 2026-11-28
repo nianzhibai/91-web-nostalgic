@@ -293,23 +293,16 @@ test("detail loading skeleton keeps metadata bars uniform and concise", () => {
     detailLoadingSource.match(
       /<span className="vd-skeleton__chip(?: [^"]+)?" \/>/g
     ) ?? [];
-  assert.equal(chipMatches.length, 4);
-  assert.match(
-    detailLoadingSource,
-    /vd-skeleton__chip vd-skeleton__chip--mobile-hidden/
-  );
+  assert.equal(chipMatches.length, 3);
   assert.doesNotMatch(
     detailLoadingSource,
-    /vd-skeleton__chip--(?:source|plain)/
+    /vd-skeleton__chip--(?:source|plain|mobile-hidden)/
   );
   assert.match(
     detailCss,
     /\.vd-skeleton__chip\s*\{[^}]*width:\s*88px;[^}]*height:\s*18px;/s
   );
-  assert.match(
-    detailCss,
-    /@media \(max-width:\s*480px\)\s*\{[\s\S]*?\.vd-skeleton__chip--mobile-hidden\s*\{[^}]*display:\s*none/s
-  );
+  assert.doesNotMatch(detailCss, /\.vd-skeleton__chip--mobile-hidden/);
 });
 
 test("detail loading title bar reserves one line of the shared responsive title", () => {

@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, Eye } from "lucide-react";
+import { CalendarDays, Eye } from "lucide-react";
 import type { VideoDetail } from "@/types";
 import { formatCount } from "@/lib/format";
 
@@ -10,13 +10,12 @@ type Props = {
  * 详情页标题块。
  *
  * 视觉：
- * - meta：一组小胶囊（来源、时长、观看数、发布时间）
+ * - meta：一组小胶囊（来源、发布时间、观看数）
  *   每个胶囊有自己的语义色彩，避免传统 "·" 分隔列表的列表感。
  * - 标题：大、粗、最高两行，位于 meta 下方
  */
 export function VideoMetaHeader({ video }: Props) {
   const source = (video.sourceLabel ?? "").trim();
-  const duration = (video.duration ?? "").trim();
   const published = (video.publishedAt ?? "").trim();
   const sourceKind = sourceKindFromLabel(source);
 
@@ -29,22 +28,16 @@ export function VideoMetaHeader({ video }: Props) {
               {source}
             </li>
           )}
-          {duration && (
-            <li className="vd-meta__chip vd-meta__chip--plain">
-              <Clock3 size={14} aria-hidden="true" />
-              {duration}
-            </li>
-          )}
-          <li className="vd-meta__chip vd-meta__chip--plain">
-            <Eye size={14} aria-hidden="true" />
-            <strong>{formatCount(video.views)}</strong> 次观看
-          </li>
           {published && (
             <li className="vd-meta__chip vd-meta__chip--plain">
               <CalendarDays size={14} aria-hidden="true" />
               {published}
             </li>
           )}
+          <li className="vd-meta__chip vd-meta__chip--plain">
+            <Eye size={14} aria-hidden="true" />
+            <strong>{formatCount(video.views)}</strong> 次观看
+          </li>
         </ul>
       </div>
 

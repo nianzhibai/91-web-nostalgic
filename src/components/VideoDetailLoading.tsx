@@ -22,7 +22,6 @@ export function VideoDetailLoading({ isAdmin = false }: { isAdmin?: boolean }) {
                       <span className="vd-skeleton__chip" />
                       <span className="vd-skeleton__chip" />
                       <span className="vd-skeleton__chip" />
-                      <span className="vd-skeleton__chip vd-skeleton__chip--mobile-hidden" />
                     </div>
                     <div className="vd-header__title vd-skeleton__title" />
                   </div>

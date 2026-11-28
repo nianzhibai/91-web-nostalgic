@@ -1126,10 +1126,6 @@
     padding: var(--space-3);
   }
 
-  .vd-skeleton__chip--mobile-hidden {
-    display: none;
-  }
-
   .vd-skeleton__actions .vd-actions__pill {
     min-width: 0;
     width: 100%;
