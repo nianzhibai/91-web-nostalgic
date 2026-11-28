@@ -184,7 +184,7 @@
   opacity: 1;
 }
 
-/* Startup indicator fills for two seconds, then fades. */
+/* Startup indicator advances while buffering and fades out once frames play. */
 .preview-loader {
   position: absolute;
   top: 0;
@@ -192,17 +192,34 @@
   z-index: 10;
   width: 100%;
   height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.preview-loader::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
   background: #ffffff94;
   transform: scaleX(0);
   transform-origin: left center;
-  pointer-events: none;
-  animation: preview-startup-fill 2s ease-in-out forwards,
-    preview-startup-fade 400ms ease 2s forwards;
+  animation: preview-startup-fill 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    preview-startup-pulse 1.2s ease-in-out 1.8s infinite;
+}
+
+.preview-loader.is-ready {
+  animation: preview-startup-fade 280ms ease forwards;
 }
 
 @keyframes preview-startup-fill {
   from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+  to { transform: scaleX(0.86); }
+}
+
+@keyframes preview-startup-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 @keyframes preview-startup-fade {
@@ -636,10 +653,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .thumb-placeholder::after,
+  .preview-loader::after,
   .skeleton-card__thumb,
   .skeleton-card__title,
   .skeleton-card__meta {
     animation: none !important;
+  }
+
+  .preview-loader::after {
+    transform: scaleX(0.86);
   }
 
   .thumb-image {

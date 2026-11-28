@@ -642,11 +642,10 @@ const CollectionItem = forwardRef<HTMLLIElement, CollectionItemProps>(
   ) {
     const [titleClicked, setTitleClicked] = useState(false);
     const rootRef = useRef<HTMLLIElement | null>(null);
-    const inView = useInViewport(rootRef);
+    const inView = useInViewport(rootRef, { rootMargin: "0px" });
     const {
       previewEnabled, previewState, shouldRenderPreview, showPreviewLoader,
       videoRef, startPreview, stopPreview, handlePreviewPlay, finishPreviewLoader,
-      touchPreviewHandlers,
     } = useCardPreview({ id: video.id, src: video.previewSrc, inView });
     const setRootRef = useCallback(
       (node: HTMLLIElement | null) => {
@@ -696,7 +695,7 @@ const CollectionItem = forwardRef<HTMLLIElement, CollectionItemProps>(
             className="vd-collection-item__thumb"
             onPointerEnter={handlePointerEnter}
             onPointerLeave={handlePointerLeave}
-            {...touchPreviewHandlers}
+            onTouchStart={startPreview}
           >
             <VideoThumbnail src={video.thumbnail} />
             {previewEnabled && shouldRenderPreview && video.previewSrc && (
@@ -710,7 +709,7 @@ const CollectionItem = forwardRef<HTMLLIElement, CollectionItemProps>(
               />
             )}
             {previewEnabled && shouldRenderPreview && showPreviewLoader && (
-              <PreviewLoader onFinish={finishPreviewLoader} />
+              <PreviewLoader onFinish={finishPreviewLoader} state={previewState} />
             )}
             {video.duration && (
               <span className="vd-collection-item__duration">

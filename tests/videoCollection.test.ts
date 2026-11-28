@@ -213,7 +213,7 @@ test("desktop tab switches preserve both list instances", () => {
 test("desktop collection creates thumbnail resources only near the viewport", () => {
   assert.match(
     railSource,
-    /const \[thumbnailActivated, setThumbnailActivated\] = useState\([\s\S]*?variant !== "collection"[\s\S]*?if \(inView\) setThumbnailActivated\(true\)/
+    /const \[thumbnailActivated, setThumbnailActivated\] = useState\([\s\S]*?variant !== "collection"[\s\S]*?if \(nearView\) setThumbnailActivated\(true\)/
   );
   assert.match(
     railSource,
@@ -249,7 +249,7 @@ test("desktop and mobile collections request previews and share preview behavior
   );
   assert.match(
     componentSource,
-    /className="vd-collection-item__thumb"[\s\S]*?onPointerEnter=\{handlePointerEnter\}[\s\S]*?\{\.\.\.touchPreviewHandlers\}/
+    /className="vd-collection-item__thumb"[\s\S]*?onPointerEnter=\{handlePointerEnter\}[\s\S]*?onTouchStart=\{startPreview\}/
   );
   assert.match(
     componentSource,

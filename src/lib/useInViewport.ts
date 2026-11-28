@@ -1,36 +1,51 @@
 import { useEffect, useState } from "react";
 
-// 全局共享一个 IntersectionObserver 实例
+// 按 rootMargin 共享 IntersectionObserver 实例
 // 避免每张卡片各自创建 observer，首页/列表页几十张卡片时开销明显
 type Callback = (isInView: boolean) => void;
+type SharedObserver = {
+  observer: IntersectionObserver;
+  callbacks: WeakMap<Element, Set<Callback>>;
+};
 
-let sharedObserver: IntersectionObserver | null = null;
-const callbackMap = new WeakMap<Element, Callback>();
+export type InViewportOptions = {
+  enabled?: boolean;
+  rootMargin?: string;
+};
 
-function getObserver(): IntersectionObserver {
-  if (sharedObserver) return sharedObserver;
+const DEFAULT_ROOT_MARGIN = "200px 0px";
+const sharedObservers = new Map<string, SharedObserver>();
 
-  sharedObserver = new IntersectionObserver(
+function getObserver(rootMargin: string): SharedObserver {
+  const existing = sharedObservers.get(rootMargin);
+  if (existing) return existing;
+
+  const callbacks = new WeakMap<Element, Set<Callback>>();
+  const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        const cb = callbackMap.get(entry.target);
-        if (cb) cb(entry.isIntersecting);
+        const listeners = callbacks.get(entry.target);
+        if (!listeners) return;
+        listeners.forEach((cb) => cb(entry.isIntersecting));
       });
     },
     {
-      // 比可视区再扩 200px，让靠近视口的卡片也允许预览
-      rootMargin: "200px 0px",
+      rootMargin,
       threshold: 0,
     }
   );
 
-  return sharedObserver;
+  const created = { observer, callbacks };
+  sharedObservers.set(rootMargin, created);
+  return created;
 }
 
 export function useInViewport(
   ref: React.RefObject<Element | null>,
-  enabled = true
+  options: boolean | InViewportOptions = true
 ): boolean {
+  const enabled = typeof options === "boolean" ? options : (options.enabled ?? true);
+  const rootMargin = typeof options === "boolean" ? DEFAULT_ROOT_MARGIN : (options.rootMargin ?? DEFAULT_ROOT_MARGIN);
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
@@ -38,15 +53,25 @@ export function useInViewport(
     const el = ref.current;
     if (!el) return;
 
-    const obs = getObserver();
-    callbackMap.set(el, setInView);
-    obs.observe(el);
+    const { observer, callbacks } = getObserver(rootMargin);
+    let listeners = callbacks.get(el);
+    if (!listeners) {
+      listeners = new Set();
+      callbacks.set(el, listeners);
+      observer.observe(el);
+    }
+    listeners.add(setInView);
 
     return () => {
-      obs.unobserve(el);
-      callbackMap.delete(el);
+      const current = callbacks.get(el);
+      if (!current) return;
+      current.delete(setInView);
+      if (current.size === 0) {
+        observer.unobserve(el);
+        callbacks.delete(el);
+      }
     };
-  }, [ref, enabled]);
+  }, [ref, enabled, rootMargin]);
 
   return inView;
 }

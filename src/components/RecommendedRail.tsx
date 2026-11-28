@@ -400,11 +400,11 @@ function RecommendedItemContent(
   );
 
   const rootRef = useRef<HTMLLIElement | null>(null);
-  const inView = useInViewport(rootRef);
+  const nearView = useInViewport(rootRef);
+  const inView = useInViewport(rootRef, { rootMargin: "0px" });
   const {
     previewEnabled, previewState, shouldRenderPreview, showPreviewLoader,
     videoRef, startPreview, stopPreview, handlePreviewPlay, finishPreviewLoader,
-    touchPreviewHandlers,
   } = useCardPreview({ id: video.id, src: video.previewSrc, inView, active });
   const setRootRef = useCallback(
     (node: HTMLLIElement | null) => {
@@ -421,8 +421,8 @@ function RecommendedItemContent(
   // 合集可能包含大量视频。浏览器原生 lazy 阈值较大，仍可能一次请求几十张图；
   // 先等卡片进入共享视口观察范围，再创建图片资源，并在首次激活后保留它。
   useEffect(() => {
-    if (inView) setThumbnailActivated(true);
-  }, [inView]);
+    if (nearView) setThumbnailActivated(true);
+  }, [nearView]);
 
   // Wait for a confirmed click so touching or scrolling over a title has no
   // feedback. Clear it even when this is the current video and navigation stops.
@@ -465,10 +465,7 @@ function RecommendedItemContent(
           className="vd-rail__thumb"
           onPointerEnter={handlePointerEnter}
           onPointerLeave={handlePointerLeave}
-          onTouchStart={touchPreviewHandlers.onTouchStart}
-          onTouchMove={touchPreviewHandlers.onTouchMove}
-          onTouchEnd={touchPreviewHandlers.onTouchEnd}
-          onTouchCancel={touchPreviewHandlers.onTouchCancel}
+          onTouchStart={startPreview}
         >
           <VideoThumbnail
             src={video.thumbnail}
@@ -485,7 +482,7 @@ function RecommendedItemContent(
             />
           )}
           {previewEnabled && shouldRenderPreview && showPreviewLoader && (
-            <PreviewLoader onFinish={finishPreviewLoader} />
+            <PreviewLoader onFinish={finishPreviewLoader} state={previewState} />
           )}
           {video.duration && (
             <span className="vd-rail__duration">{video.duration}</span>

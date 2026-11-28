@@ -39,11 +39,10 @@ export const VideoCard = memo(function VideoCard({
 
   const rootRef = useRef<HTMLElement | null>(null);
   const routeActive = useRouteActivity();
-  const inView = useInViewport(rootRef);
+  const inView = useInViewport(rootRef, { rootMargin: "0px" });
   const {
     previewEnabled, previewState, shouldRenderPreview, showPreviewLoader,
     videoRef, startPreview, stopPreview, handlePreviewPlay, finishPreviewLoader,
-    touchPreviewHandlers,
   } = useCardPreview({ id: video.id, src: video.previewSrc, inView, active: routeActive });
 
   function handlePointerEnter(event: React.PointerEvent<HTMLElement>) {
@@ -62,9 +61,9 @@ export const VideoCard = memo(function VideoCard({
     prepareDetailNavigation();
   }
 
-  function handleTouchStart(event: React.TouchEvent<HTMLElement>) {
+  function handleTouchStart() {
     preloadVideoDetailPage();
-    touchPreviewHandlers.onTouchStart(event);
+    startPreview();
   }
 
   function prepareDetailNavigation() {
@@ -97,9 +96,6 @@ export const VideoCard = memo(function VideoCard({
         onPointerLeave={handlePointerLeave}
         onPointerDown={handlePointerDown}
         onTouchStart={handleTouchStart}
-        onTouchMove={touchPreviewHandlers.onTouchMove}
-        onTouchEnd={touchPreviewHandlers.onTouchEnd}
-        onTouchCancel={touchPreviewHandlers.onTouchCancel}
         onFocus={preloadVideoDetailPage}
         onClick={handleDetailNavigation}
       >
@@ -122,7 +118,7 @@ export const VideoCard = memo(function VideoCard({
           )}
 
           {previewEnabled && shouldRenderPreview && showPreviewLoader && (
-            <PreviewLoader onFinish={finishPreviewLoader} />
+            <PreviewLoader onFinish={finishPreviewLoader} state={previewState} />
           )}
 
           {badges.length > 0 && (

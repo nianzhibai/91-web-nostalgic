@@ -16,13 +16,28 @@ export const PreviewVideo = forwardRef<HTMLVideoElement, Props>(
     ref
   ) {
     const mediaRef = useRef<HTMLVideoElement>(null);
+    const onErrorRef = useRef(onError);
+    useEffect(() => {
+      onErrorRef.current = onError;
+    }, [onError]);
     useImperativeHandle(ref, () => mediaRef.current!, []);
     useEffect(() => {
       const media = mediaRef.current;
+      if (!media) return;
+      let cancelled = false;
       // React StrictMode may run cleanup and setup again on the same element.
-      if (media && media.getAttribute("src") !== src) media.src = src;
+      if (media.getAttribute("src") !== src) media.src = src;
+      media.muted = true;
+      // Autoplay policies (e.g. iOS Low Power Mode) can reject play() without
+      // dispatching an error event; release the card so future touches recover.
+      const playAttempt = media.play?.();
+      if (playAttempt && typeof playAttempt.catch === "function") {
+        playAttempt.catch(() => {
+          if (!cancelled) onErrorRef.current();
+        });
+      }
       return () => {
-        if (!media) return;
+        cancelled = true;
         media.pause();
         media.removeAttribute("src");
         media.load();
@@ -36,8 +51,8 @@ export const PreviewVideo = forwardRef<HTMLVideoElement, Props>(
         muted
         autoPlay
         playsInline
-        preload="metadata"
-        onPlay={onPlay}
+        preload="auto"
+        onPlaying={onPlay}
         onEnded={onEnded}
         onError={onError}
         aria-hidden="true"
