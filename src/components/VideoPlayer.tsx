@@ -32,8 +32,11 @@ import {
   type PlaybackMode,
 } from "@/lib/videoSource";
 import {
+  calculateGestureSeekTarget,
+  formatGestureSeekDelta,
   getPlayerGesturePoint,
-  setPlayerGestureVolume,
+  isEdgeBackTouch,
+  shouldCommitGestureSeek,
   type PlayerGestureFrame,
   type PlayerGesturePoint,
 } from "@/lib/playerGestures";
@@ -92,21 +95,17 @@ type PlayerSettings = {
   volume: number;
   muted: boolean;
   playbackRate: number;
-  brightness: number;
   loop: boolean;
 };
 
-type MobileGestureMode = "seek" | "volume" | "brightness";
-type MobileGestureSide = "left" | "right";
-type PlayerGestureHudKind = "volume" | "brightness" | "seek";
+type MobileGestureMode = "seek";
+type PlayerGestureHudKind = "seek";
 type KeyboardSeekKey = "ArrowLeft" | "ArrowRight";
 type MobileGestureState = {
   frame: PlayerGestureFrame;
   startPoint: PlayerGesturePoint;
+  seekOriginX: number | null;
   startTime: number;
-  startVolume: number;
-  startBrightness: number;
-  side: MobileGestureSide;
   mode: MobileGestureMode | null;
   targetTime: number;
   moved: boolean;
@@ -157,7 +156,6 @@ const DEFAULT_SETTINGS: PlayerSettings = {
   volume: 1,
   muted: false,
   playbackRate: 1,
-  brightness: 1,
   loop: true,
 };
 const DEFAULT_SETTING_LAYOUT = {
@@ -176,8 +174,8 @@ const TRIPLE_SCREEN_ACTIVE_CLASS = "art-triple-screen-active";
 const FAST_RATE_CLASS = "art-fast-rate-active";
 const FAST_RATE_HINT_CLASS = "video-player__art-rate-hint";
 const PLAYER_GESTURE_HUD_CLASS = "video-player__art-gesture-hud";
-const PLAYER_GESTURE_HUD_ICON_CLASS = "video-player__art-gesture-hud-icon";
 const PLAYER_GESTURE_HUD_VALUE_CLASS = "video-player__art-gesture-hud-value";
+const PLAYER_GESTURE_HUD_DELTA_CLASS = "video-player__art-gesture-hud-delta";
 const FULLSCREEN_SUBTITLE_BOTTOM_CSS_VAR =
   "--video-player-subtitle-bottom";
 const FULLSCREEN_SUBTITLE_ORIENTATION_DATASET =
@@ -204,13 +202,9 @@ const MEDIA_REFERRER_POLICY = "no-referrer";
 const TYPED_MP4_SOURCE_TYPE = "ios-pikpak-mp4-source";
 const TYPED_MP4_SOURCE_SELECTOR =
   'source[data-video-player-typed-source="mp4"]';
-const BRIGHTNESS_MIN = 0.45;
-const BRIGHTNESS_MAX = 1.35;
 const GESTURE_ACTIVATION_PX = 12;
 const GESTURE_DIRECTION_LOCK_RATIO = 1.2;
-const GESTURE_VERTICAL_SCALE = 1.15;
 const playerGestureHudTimers = new WeakMap<HTMLElement, number>();
-const playerBrightness = new WeakMap<Artplayer, number>();
 const tripleScreenBindings = new WeakMap<
   Artplayer,
   { toggle: () => void; destroy: () => void }
@@ -534,7 +528,6 @@ function mountArtPlayer({
   video.disablePictureInPicture = false;
   video.loop = DEFAULT_SETTINGS.loop;
   video.playbackRate = DEFAULT_SETTINGS.playbackRate;
-  const unbindBrightness = bindPlayerBrightness(art);
 
   async function requestSubtitles() {
     if (
@@ -735,7 +728,6 @@ function mountArtPlayer({
     // 路由回退时必须先退出网页全屏，把节点移回 mount，再执行 destroy；
     // 否则 React 卸载详情页后，脱离组件树的全屏节点会继续覆盖新页面。
     if (art.fullscreenWeb) art.fullscreenWeb = false;
-    unbindBrightness();
     unbindFastRate();
     unbindMobileGestures();
     unbindProgressPreview();
@@ -1332,12 +1324,6 @@ function setSubtitleVisible(art: Artplayer, visible: boolean) {
   (art.subtitle as typeof art.subtitle & { show: boolean }).show = visible;
 }
 
-function isPlayerExpanded(art: Artplayer) {
-  return Boolean(
-    art.fullscreen || art.fullscreenWeb || getNativeFullscreenElement()
-  );
-}
-
 function setPlayerFastRateHint(art: Artplayer, active: boolean) {
   const player = art.template.$player;
   player.classList.toggle(FAST_RATE_CLASS, active);
@@ -1357,16 +1343,22 @@ function setPlayerFastRateHint(art: Artplayer, active: boolean) {
   }
 }
 
+type PlayerGestureHudContent = {
+  primary: string;
+  secondary?: string;
+};
+
 function showPlayerGestureHud(
   art: Artplayer,
   kind: PlayerGestureHudKind,
-  value: string,
-  duration = 680
+  content: PlayerGestureHudContent,
+  duration: number | null = 680
 ) {
   const player = art.template.$player;
   const currentTimer = playerGestureHudTimers.get(player);
   if (currentTimer !== undefined) {
     window.clearTimeout(currentTimer);
+    playerGestureHudTimers.delete(player);
   }
 
   let hud = player.querySelector<HTMLElement>(`.${PLAYER_GESTURE_HUD_CLASS}`);
@@ -1376,33 +1368,28 @@ function showPlayerGestureHud(
     player.appendChild(hud);
   }
 
-  hud.className = [
-    PLAYER_GESTURE_HUD_CLASS,
-    `${PLAYER_GESTURE_HUD_CLASS}--${kind}`,
-    kind === "volume" && value === "0%" ? `${PLAYER_GESTURE_HUD_CLASS}--muted` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  hud.className = `${PLAYER_GESTURE_HUD_CLASS} ${PLAYER_GESTURE_HUD_CLASS}--${kind}`;
   hud.replaceChildren();
 
   const valueElement = document.createElement("span");
   valueElement.className = PLAYER_GESTURE_HUD_VALUE_CLASS;
-  valueElement.textContent = value;
+  valueElement.textContent = content.primary;
+  hud.append(valueElement);
 
-  if (kind === "seek") {
-    hud.append(valueElement);
-  } else {
-    const icon = document.createElement("span");
-    icon.className = PLAYER_GESTURE_HUD_ICON_CLASS;
-    icon.innerHTML = playerGestureHudIcon(kind, value);
-    hud.append(icon, valueElement);
+  if (content.secondary) {
+    const deltaElement = document.createElement("span");
+    deltaElement.className = PLAYER_GESTURE_HUD_DELTA_CLASS;
+    deltaElement.textContent = content.secondary;
+    hud.append(deltaElement);
   }
 
-  const timer = window.setTimeout(() => {
-    hud?.remove();
-    playerGestureHudTimers.delete(player);
-  }, duration);
-  playerGestureHudTimers.set(player, timer);
+  if (duration !== null) {
+    const timer = window.setTimeout(() => {
+      hud?.remove();
+      playerGestureHudTimers.delete(player);
+    }, duration);
+    playerGestureHudTimers.set(player, timer);
+  }
 }
 
 function clearPlayerGestureHud(art: Artplayer) {
@@ -1413,30 +1400,6 @@ function clearPlayerGestureHud(art: Artplayer) {
     playerGestureHudTimers.delete(player);
   }
   player.querySelector<HTMLElement>(`.${PLAYER_GESTURE_HUD_CLASS}`)?.remove();
-}
-
-function playerGestureHudIcon(kind: "volume" | "brightness", value: string) {
-  if (kind === "brightness") {
-    return `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
-        <!--! Font Awesome Pro 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc. -->
-        <path opacity=".4" fill="currentColor" d="M64 320C64 337.7 78.3 352 96 352L144 352C161.7 352 176 337.7 176 320C176 302.3 161.7 288 144 288L96 288C78.3 288 64 302.3 64 320zM137.4 137.4C124.9 149.9 124.9 170.2 137.4 182.7L169.4 214.7C181.9 227.2 202.2 227.2 214.7 214.7C227.2 202.2 227.2 181.9 214.7 169.4L182.7 137.4C170.2 124.9 149.9 124.9 137.4 137.4zM137.4 457.4C124.9 469.9 124.9 490.2 137.4 502.7C149.9 515.2 170.2 515.2 182.7 502.7L214.7 470.7C227.2 458.2 227.2 437.9 214.7 425.4C202.2 412.9 181.9 412.9 169.4 425.4L137.4 457.4zM288 96L288 144C288 161.7 302.3 176 320 176C337.7 176 352 161.7 352 144L352 96C352 78.3 337.7 64 320 64C302.3 64 288 78.3 288 96zM288 496L288 544C288 561.7 302.3 576 320 576C337.7 576 352 561.7 352 544L352 496C352 478.3 337.7 464 320 464C302.3 464 288 478.3 288 496zM425.4 169.4C412.9 181.9 412.9 202.2 425.4 214.7C437.9 227.2 458.2 227.2 470.7 214.7L502.7 182.7C515.2 170.2 515.2 149.9 502.7 137.4C490.2 124.9 469.9 124.9 457.4 137.4L425.4 169.4zM425.4 425.4C412.9 437.9 412.9 458.2 425.4 470.7L457.4 502.7C469.9 515.2 490.2 515.2 502.7 502.7C515.2 490.2 515.2 469.9 502.7 457.4L470.7 425.4C458.2 412.9 437.9 412.9 425.4 425.4zM464 320C464 337.7 478.3 352 496 352L544 352C561.7 352 576 337.7 576 320C576 302.3 561.7 288 544 288L496 288C478.3 288 464 302.3 464 320z"/>
-        <path fill="currentColor" d="M224 320C224 267 267 224 320 224C373 224 416 267 416 320C416 373 373 416 320 416C267 416 224 373 224 320z"/>
-      </svg>
-    `;
-  }
-
-  const volumeMark = value === "0%"
-    ? `<path d="M432 264L544 376M544 264L432 376" fill="none" stroke="currentColor" stroke-width="48" stroke-linecap="round"/>`
-    : `<path fill="currentColor" d="M471.3 174.5C479.7 164.2 494.8 162.7 505.1 171C548.3 206.2 576 259.9 576 320C576 380.1 548.3 433.8 505.1 469C494.8 477.4 479.7 475.8 471.3 465.5C462.9 455.2 464.5 440.1 474.8 431.7C507.3 405.3 528 365.1 528 320C528 274.9 507.3 234.7 474.8 208.2C464.5 199.8 463 184.7 471.3 174.4zM410.8 249C419.2 238.7 434.3 237.2 444.6 245.5C466.2 263.1 480 289.9 480 320C480 350.1 466.1 376.9 444.6 394.5C434.3 402.9 419.2 401.3 410.8 391C402.4 380.7 404 365.6 414.3 357.2C425.1 348.4 432 335 432 320C432 305 425.1 291.6 414.3 282.7C404 274.3 402.5 259.2 410.8 248.9z"/>`;
-
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
-      <!--! Font Awesome Pro 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc. -->
-      <path opacity=".4" fill="currentColor" d="M64 272L64 368C64 394.5 85.5 416 112 416L160 416L294.1 535.2C300.5 540.9 308.7 544 317.2 544C336.4 544 352 528.4 352 509.2L352 130.8C352 111.6 336.4 96 317.2 96C308.7 96 300.5 99.1 294.1 104.8L160 224L112 224C85.5 224 64 245.5 64 272z"/>
-      ${volumeMark}
-    </svg>
-  `;
 }
 
 function noop() {
@@ -2006,46 +1969,18 @@ function orientationLabel(mode: OrientationMode) {
   return mode === "landscape" ? "横屏" : "竖屏";
 }
 
-function bindPlayerBrightness(art: Artplayer) {
-  applyPlayerBrightness(art, DEFAULT_SETTINGS.brightness);
-  function restoreBrightness() {
-    // ArtPlayer restores the pre-fullscreen inline styles when leaving web fullscreen.
-    applyPlayerBrightness(art, getPlayerBrightness(art));
-  }
-  art.on("fullscreenWeb", restoreBrightness);
-  return () => {
-    art.off("fullscreenWeb", restoreBrightness);
-    playerBrightness.delete(art);
-  };
-}
-
-function applyPlayerBrightness(art: Artplayer, brightness: number) {
-  const value = Number(clamp(brightness, BRIGHTNESS_MIN, BRIGHTNESS_MAX).toFixed(2));
-  playerBrightness.set(art, value);
-  art.template.$player.style.setProperty(
-    "--video-player-brightness",
-    value.toFixed(2)
-  );
-}
-
-function getPlayerBrightness(art: Artplayer) {
-  return playerBrightness.get(art) ?? DEFAULT_SETTINGS.brightness;
-}
-
-function seekGestureLabel(
+function seekGestureHudContent(
   startTime: number,
   targetTime: number,
   duration: number
-) {
-  const action = targetTime >= startTime ? "快进" : "快退";
-  return `${action} ${formatClock(targetTime)} / ${formatClock(duration)}`;
-}
-
-function formatBrightnessPercent(brightness: number) {
-  const normalized =
-    (clamp(brightness, BRIGHTNESS_MIN, BRIGHTNESS_MAX) - BRIGHTNESS_MIN) /
-    (BRIGHTNESS_MAX - BRIGHTNESS_MIN);
-  return formatPercent(normalized);
+): PlayerGestureHudContent {
+  const delta = targetTime - startTime;
+  return {
+    primary: `${formatClock(targetTime)} / ${formatClock(duration)}`,
+    secondary: shouldCommitGestureSeek(startTime, targetTime)
+      ? formatGestureSeekDelta(delta)
+      : "松手取消",
+  };
 }
 
 function bindLongPressFast(
@@ -2176,19 +2111,36 @@ function bindMobilePlayerGestures(
     video.playbackRate = previousRate;
   }
 
-  function resetGesture() {
+  function restorePlayedBar() {
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    art.emit("setBar", "played", clamp(video.currentTime || 0, 0, duration) / duration);
+  }
+
+  function resetGesture(restoreSeek = false) {
     clearPressTimer();
+    const wasSeeking = state?.mode === "seek";
     if (state?.fastActive) {
       setTouchFast(false);
     }
     state = null;
+    if (restoreSeek && wasSeeking) {
+      clearPlayerGestureHud(art);
+      restorePlayedBar();
+    }
+  }
+
+  function cancelGesture() {
+    resetGesture(true);
   }
 
   function handleTouchStart(event: TouchEvent) {
-    resetGesture();
+    resetGesture(true);
     if (event.touches.length !== 1 || art.isLock) return;
 
     const touch = event.touches[0];
+    if (isEdgeBackTouch(touch.clientX, window.innerWidth)) return;
+
     const rect = player.getBoundingClientRect();
     const frame: PlayerGestureFrame = {
       left: rect.left,
@@ -2201,10 +2153,8 @@ function bindMobilePlayerGestures(
     state = {
       frame,
       startPoint,
+      seekOriginX: null,
       startTime: video.currentTime || 0,
-      startVolume: video.muted ? 0 : clamp(video.volume, 0, 1),
-      startBrightness: getPlayerBrightness(art),
-      side: startPoint.x < startPoint.width / 2 ? "left" : "right",
       mode: null,
       targetTime: video.currentTime || 0,
       moved: false,
@@ -2221,7 +2171,7 @@ function bindMobilePlayerGestures(
     }, LONG_PRESS_MS);
   }
 
-  function lockGestureMode(dx: number, dy: number) {
+  function lockGestureMode(point: PlayerGesturePoint, dx: number, dy: number) {
     if (!state) return;
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
@@ -2232,22 +2182,21 @@ function bindMobilePlayerGestures(
 
     if (absX >= absY * GESTURE_DIRECTION_LOCK_RATIO) {
       state.mode = "seek";
+      // Anchor seek travel at the lock point so crossing the activation deadzone
+      // does not cause a sudden initial jump.
+      state.seekOriginX = point.x;
       return;
     }
 
     if (absY >= absX * GESTURE_DIRECTION_LOCK_RATIO) {
-      if (!isPlayerExpanded(art)) {
-        resetGesture();
-        return;
-      }
-      state.mode = state.side === "right" ? "volume" : "brightness";
+      resetGesture();
     }
   }
 
   function handleTouchMove(event: TouchEvent) {
     if (!state) return;
     if (event.touches.length !== 1 || art.isLock) {
-      resetGesture();
+      resetGesture(true);
       return;
     }
 
@@ -2262,66 +2211,33 @@ function bindMobilePlayerGestures(
     }
 
     if (!state.mode) {
-      lockGestureMode(dx, dy);
+      lockGestureMode(point, dx, dy);
       if (!state || !state.mode) return;
     }
 
     event.preventDefault();
-
-    if (state.mode === "seek") {
-      handleSeekGesture(event, dx);
-      return;
-    }
-
-    if (state.mode === "volume") {
-      handleVolumeGesture(point.y);
-      return;
-    }
-
-    handleBrightnessGesture(point.y);
+    const seekDx = state.seekOriginX !== null ? point.x - state.seekOriginX : dx;
+    handleSeekGesture(event, seekDx);
   }
 
   function handleSeekGesture(event: TouchEvent, dx: number) {
     if (!state) return;
     const duration = video.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
-    const targetTime = clamp(
-      state.startTime + (dx / Math.max(1, state.startPoint.width)) * duration,
-      0,
-      duration
-    );
+    const targetTime = calculateGestureSeekTarget({
+      startTime: state.startTime,
+      dx,
+      width: state.startPoint.width,
+      duration,
+    });
     state.targetTime = targetTime;
     art.emit("setBar", "played", targetTime / duration, event);
-    if (!isPlayerExpanded(art)) return;
-    showPlayerGestureHud(art, "seek", seekGestureLabel(state.startTime, targetTime, duration), 560);
-  }
-
-  function handleVolumeGesture(currentY: number) {
-    if (!state) return;
-    const delta =
-      (state.startPoint.y - currentY) / Math.max(1, state.startPoint.height);
-    const volume = setPlayerGestureVolume(video, state.startVolume + delta);
-    if (volume === null) {
-      clearPlayerGestureHud(art);
-      art.notice.show = "当前浏览器不支持音量调节";
-      resetGesture();
-      return;
-    }
-    showPlayerGestureHud(art, "volume", formatPercent(volume));
-  }
-
-  function handleBrightnessGesture(currentY: number) {
-    if (!state) return;
-    const delta =
-      ((state.startPoint.y - currentY) / Math.max(1, state.startPoint.height)) *
-      GESTURE_VERTICAL_SCALE;
-    const nextBrightness = clamp(
-      state.startBrightness + delta,
-      BRIGHTNESS_MIN,
-      BRIGHTNESS_MAX
+    showPlayerGestureHud(
+      art,
+      "seek",
+      seekGestureHudContent(state.startTime, targetTime, duration),
+      null
     );
-    applyPlayerBrightness(art, nextBrightness);
-    showPlayerGestureHud(art, "brightness", formatBrightnessPercent(nextBrightness));
   }
 
   function handleTouchEnd() {
@@ -2331,19 +2247,20 @@ function bindMobilePlayerGestures(
       const duration = video.duration;
       if (Number.isFinite(duration) && duration > 0) {
         const targetTime = clamp(state.targetTime, 0, duration);
-        if (isPlayerExpanded(art)) {
-          // Expanded players already show the centered seek HUD; skip
+        if (shouldCommitGestureSeek(state.startTime, targetTime)) {
+          // Both inline and expanded players use the centered seek HUD; skip
           // `art.seek` so ArtPlayer does not also pop its top-left notice.
           art.currentTime = targetTime;
           art.emit("seek", art.currentTime, targetTime);
           showPlayerGestureHud(
             art,
             "seek",
-            seekGestureLabel(state.startTime, targetTime, duration),
+            seekGestureHudContent(state.startTime, targetTime, duration),
             720
           );
         } else {
-          art.seek = targetTime;
+          clearPlayerGestureHud(art);
+          restorePlayedBar();
         }
       }
     }
@@ -2354,13 +2271,13 @@ function bindMobilePlayerGestures(
   video.addEventListener("touchstart", handleTouchStart, { passive: true });
   video.addEventListener("touchmove", handleTouchMove, { passive: false });
   video.addEventListener("touchend", handleTouchEnd);
-  video.addEventListener("touchcancel", resetGesture);
-  video.addEventListener("pause", resetGesture);
-  video.addEventListener("ended", resetGesture);
-  window.addEventListener("blur", resetGesture);
-  art.on("resize", resetGesture);
-  art.on("fullscreen", resetGesture);
-  art.on("fullscreenWeb", resetGesture);
+  video.addEventListener("touchcancel", cancelGesture);
+  video.addEventListener("pause", cancelGesture);
+  video.addEventListener("ended", cancelGesture);
+  window.addEventListener("blur", cancelGesture);
+  art.on("resize", cancelGesture);
+  art.on("fullscreen", cancelGesture);
+  art.on("fullscreenWeb", cancelGesture);
 
   return () => {
     clearPlayerGestureHud(art);
@@ -2368,13 +2285,13 @@ function bindMobilePlayerGestures(
     video.removeEventListener("touchstart", handleTouchStart);
     video.removeEventListener("touchmove", handleTouchMove);
     video.removeEventListener("touchend", handleTouchEnd);
-    video.removeEventListener("touchcancel", resetGesture);
-    video.removeEventListener("pause", resetGesture);
-    video.removeEventListener("ended", resetGesture);
-    window.removeEventListener("blur", resetGesture);
-    art.off("resize", resetGesture);
-    art.off("fullscreen", resetGesture);
-    art.off("fullscreenWeb", resetGesture);
+    video.removeEventListener("touchcancel", cancelGesture);
+    video.removeEventListener("pause", cancelGesture);
+    video.removeEventListener("ended", cancelGesture);
+    window.removeEventListener("blur", cancelGesture);
+    art.off("resize", cancelGesture);
+    art.off("fullscreen", cancelGesture);
+    art.off("fullscreenWeb", cancelGesture);
   };
 }
 
@@ -2507,8 +2424,4 @@ function formatClock(seconds: number) {
     )}:${String(s).padStart(2, "0")}`;
   }
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function formatPercent(value: number) {
-  return `${Math.round(clamp(value, 0, 1) * 100)}%`;
 }

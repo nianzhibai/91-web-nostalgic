@@ -242,11 +242,6 @@
   background-size: contain;
 }
 
-.video-player__art .art-video,
-.video-player__art .art-poster {
-  filter: brightness(var(--video-player-brightness, 1));
-}
-
 .art-video-player.art-manual-orientation {
   background: #000;
   transition:
@@ -333,7 +328,6 @@
   height: 100%;
   background: #000;
   pointer-events: none;
-  filter: brightness(var(--video-player-brightness, 1));
 }
 
 .video-player__triple-screen-canvas[hidden] {
@@ -508,37 +502,31 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-.video-player__art-gesture-hud-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-  transform: translateY(-1px);
-}
-
-.video-player__art-gesture-hud-icon svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
 .video-player__art-gesture-hud-value {
   min-width: 36px;
   text-align: left;
   letter-spacing: 0;
 }
 
-/* Seek feedback is a text-only "快进 01:23 / 10:00" label. */
+/* Seek feedback shows target/total time alongside the signed seek delta. */
 .video-player__art-gesture-hud--seek {
-  padding: 0 12px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 14px;
 }
 
 .video-player__art-gesture-hud--seek .video-player__art-gesture-hud-value {
   min-width: 0;
   white-space: nowrap;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-player__art-gesture-hud-delta {
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -633,17 +621,6 @@
     padding: 0 9px;
     border-radius: 8px;
     font-size: clamp(15px, 4.6vh, 18px);
-  }
-
-  .video-player__art-gesture-hud-icon {
-    width: clamp(15px, 4.6vh, 18px);
-    height: clamp(15px, 4.6vh, 18px);
-    flex-basis: clamp(15px, 4.6vh, 18px);
-  }
-
-  .video-player__art-gesture-hud-icon svg {
-    width: clamp(15px, 4.6vh, 18px);
-    height: clamp(15px, 4.6vh, 18px);
   }
 
   .art-video-player.art-fullscreen .video-player__art-gesture-hud,

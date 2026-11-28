@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  calculateGestureSeekTarget,
+  formatGestureSeekDelta,
   getPlayerGesturePoint,
-  setPlayerGestureVolume,
+  isEdgeBackTouch,
+  shouldCommitGestureSeek,
   type PlayerGestureFrame,
 } from "../src/lib/playerGestures";
 
@@ -67,59 +70,45 @@ test("gesture coordinates continue beyond the player without clamping movement",
   }).y, -20);
 });
 
-test("volume gestures return the actual rounded volume and clear mute on success", () => {
-  const media = { volume: 0.5, muted: true };
-  assert.equal(setPlayerGestureVolume(media, 0.674), 0.67);
-  assert.deepEqual(media, { volume: 0.67, muted: false });
+test("edge back guard ignores touches near screen edges", () => {
+  assert.equal(isEdgeBackTouch(12, 390), true);
+  assert.equal(isEdgeBackTouch(24, 390), true);
+  assert.equal(isEdgeBackTouch(370, 390), true);
+  assert.equal(isEdgeBackTouch(25, 390), false);
+  assert.equal(isEdgeBackTouch(195, 390), false);
 });
 
-test("volume gestures clamp endpoints and synchronize mute", () => {
-  const media = { volume: 0.5, muted: false };
-  assert.equal(setPlayerGestureVolume(media, -0.5), 0);
-  assert.deepEqual(media, { volume: 0, muted: true });
-  assert.equal(setPlayerGestureVolume(media, 2), 1);
-  assert.deepEqual(media, { volume: 1, muted: false });
+test("gesture seek caps full-width travel for long videos and preserves full span for short clips", () => {
+  // 1-hour video in portrait: full-width drag advances by 120s instead of 3600s.
+  assert.equal(
+    calculateGestureSeekTarget({ startTime: 300, dx: 390, width: 390, duration: 3600 }),
+    420
+  );
+  // 1-hour video in landscape: full-width drag advances by 180s.
+  assert.equal(
+    calculateGestureSeekTarget({ startTime: 300, dx: 844, width: 844, duration: 3600 }),
+    480
+  );
+  // 40-second short video: full-width drag spans the full 40s duration and clamps cleanly.
+  assert.equal(
+    calculateGestureSeekTarget({ startTime: 10, dx: 195, width: 390, duration: 40 }),
+    30
+  );
+  assert.equal(
+    calculateGestureSeekTarget({ startTime: 10, dx: -390, width: 390, duration: 40 }),
+    0
+  );
 });
 
-test("ignored volume assignments do not report success or change mute", () => {
-  for (const muted of [true, false]) {
-    const media = {
-      get volume() { return 1; },
-      set volume(_value: number) {},
-      muted,
-    };
-    assert.equal(setPlayerGestureVolume(media, 0.65), null);
-    assert.equal(media.volume, 1);
-    assert.equal(media.muted, muted);
-    assert.equal(setPlayerGestureVolume(media, 0), null);
-    assert.equal(media.muted, muted);
-  }
-});
+test("gesture seek skips negligible drags back near start and formats signed deltas", () => {
+  assert.equal(shouldCommitGestureSeek(100, 100.4), false);
+  assert.equal(shouldCommitGestureSeek(100, 99.2), false);
+  assert.equal(shouldCommitGestureSeek(100, 101), true);
+  assert.equal(shouldCommitGestureSeek(100, 98.5), true);
 
-test("throwing volume setters degrade without escaping into the touch handler", () => {
-  const media = {
-    get volume() { return 1; },
-    set volume(_value: number) { throw new Error("read only"); },
-    muted: true,
-  };
-  assert.equal(setPlayerGestureVolume(media, 0.5), null);
-  assert.equal(media.muted, true);
-});
-
-test("volume feedback uses readback rather than the requested value", () => {
-  let volume = 1;
-  const media = {
-    get volume() { return volume; },
-    set volume(value: number) { volume = value + 0.00001; },
-    muted: false,
-  };
-  assert.equal(setPlayerGestureVolume(media, 0.65), 0.65001);
-});
-
-test("invalid target volumes leave the media untouched", () => {
-  const media = { volume: 0.5, muted: true };
-  for (const target of [NaN, Infinity, -Infinity]) {
-    assert.equal(setPlayerGestureVolume(media, target), null);
-    assert.deepEqual(media, { volume: 0.5, muted: true });
-  }
+  assert.equal(formatGestureSeekDelta(0.2), "0s");
+  assert.equal(formatGestureSeekDelta(15.2), "+15s");
+  assert.equal(formatGestureSeekDelta(-8.4), "-8s");
+  assert.equal(formatGestureSeekDelta(95), "+01:35");
+  assert.equal(formatGestureSeekDelta(-125), "-02:05");
 });
