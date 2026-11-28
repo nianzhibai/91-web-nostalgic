@@ -328,7 +328,7 @@ test("admin video management separates source navigation from the modal advanced
   assert.match(videosPageSource, /label: "本地存储"/);
   assert.match(videosPageSource, /`drive:\$\{drive\.id\}`/);
   assert.match(videosPageSource, /`crawler:\$\{crawler\.id\}`/);
-  assert.match(videosPageSource, />黑名单管理<\/span>/);
+  assert.match(videosPageSource, />黑名单<\/span>/);
   assert.doesNotMatch(videosPageSource, /function VideoSourcePicker|<span>来源<\/span>/);
   assert.doesNotMatch(videosPageSource, /className="admin-video-upload-source-options"/);
   assert.doesNotMatch(videosPageSource, /<optgroup|<option value="">全部来源/);

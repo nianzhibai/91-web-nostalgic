@@ -391,7 +391,7 @@ function VideoSourceNavigation({
           onClick={onOpenBlacklist}
         >
           <Ban size={14} aria-hidden="true" />
-          <span>黑名单管理</span>
+          <span>黑名单</span>
         </button>
       </div>
     </div>
