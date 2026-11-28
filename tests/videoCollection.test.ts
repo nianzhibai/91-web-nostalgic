@@ -126,13 +126,14 @@ test("desktop recommendation rail always uses tabs while mobile keeps its headin
   );
   assert.match(
     railMobileHeadingSource,
-    /import \{ ListCollapse \} from "lucide-react";[\s\S]*?<ListCollapse className="vd-rail__head-icon" aria-hidden="true" \/>/
+    /<svg[\s\S]*?className="vd-rail__head-icon"[\s\S]*?viewBox="0 0 640 640"[\s\S]*?aria-hidden="true"/
   );
+  assert.doesNotMatch(railMobileHeadingSource, /ListCollapse/);
   assert.match(railSource, /<VideoRailMobileHeading \/>/);
   assert.match(railSkeletonSource, /<VideoRailMobileHeading \/>/);
   assert.match(
     stylesSource,
-    /\.vd-rail__head-icon\s*\{[^}]*flex:\s*0 0 24px;[^}]*width:\s*24px;[^}]*height:\s*24px;/s
+    /\.vd-rail__head-icon\s*\{[^}]*flex:\s*0 0 20px;[^}]*width:\s*20px;[^}]*height:\s*20px;[^}]*color:\s*var\(--text-default\);/s
   );
   assert.doesNotMatch(stylesSource, /\.vd-rail__head-icon span/);
   assert.match(

@@ -412,6 +412,10 @@ test("detail player uses custom mobile gestures instead of ArtPlayer native gest
   assert.doesNotMatch(playerSource, /getEffectivePlayerOrientation\(art\) === "landscape"/);
   assert.match(playerSource, /if \(!isPlayerExpanded\(art\)\) \{\s*resetGesture\(\);/);
   assert.match(playerSource, /if \(!isPlayerExpanded\(art\)\) return;\s*showPlayerGestureHud\(art, "seek", seekGestureLabel/);
+  assert.match(
+    playerSource,
+    /if \(isPlayerExpanded\(art\)\) \{[\s\S]*?art\.currentTime = targetTime;\s*art\.emit\("seek", art\.currentTime, targetTime\);\s*showPlayerGestureHud\([\s\S]*?\} else \{\s*art\.seek = targetTime;/
+  );
   assert.match(playerSource, /const FAST_RATE_CLASS = "art-fast-rate-active"/);
   assert.match(playerSource, /const FAST_RATE_HINT_CLASS = "video-player__art-rate-hint"/);
   assert.match(playerSource, /const PLAYER_GESTURE_HUD_CLASS = "video-player__art-gesture-hud"/);

@@ -2302,14 +2302,20 @@ function bindMobilePlayerGestures(
     if (state.mode === "seek") {
       const duration = video.duration;
       if (Number.isFinite(duration) && duration > 0) {
-        art.seek = clamp(state.targetTime, 0, duration);
+        const targetTime = clamp(state.targetTime, 0, duration);
         if (isPlayerExpanded(art)) {
+          // Expanded players already show the centered seek HUD; skip
+          // `art.seek` so ArtPlayer does not also pop its top-left notice.
+          art.currentTime = targetTime;
+          art.emit("seek", art.currentTime, targetTime);
           showPlayerGestureHud(
             art,
             "seek",
-            seekGestureLabel(state.startTime, state.targetTime, duration),
+            seekGestureLabel(state.startTime, targetTime, duration),
             720
           );
+        } else {
+          art.seek = targetTime;
         }
       }
     }
