@@ -1,6 +1,6 @@
 import "./dom-environment";
 import { afterEach } from "node:test";
-import { cleanup } from "@testing-library/react/pure";
+import { act, cleanup, fireEvent } from "@testing-library/react/pure";
 
 afterEach(() => {
   cleanup();
@@ -12,3 +12,11 @@ afterEach(() => {
 });
 
 export { act, fireEvent, render, screen, within } from "@testing-library/react/pure";
+
+/** Opens a tooltip through keyboard focus and returns its text, or null when none opens. */
+export async function readTooltip(trigger: HTMLElement) {
+  await act(async () => { fireEvent.focusIn(trigger); });
+  const text = document.querySelector('[role="tooltip"]')?.textContent ?? null;
+  await act(async () => { fireEvent.focusOut(trigger); });
+  return text;
+}

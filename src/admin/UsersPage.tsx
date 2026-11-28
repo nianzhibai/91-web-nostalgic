@@ -16,6 +16,7 @@ import { useAdminFloatingActionSpace } from "./useAdminFloatingActionSpace";
 import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminResource } from "./useAdminResource";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
+import { Tooltip } from "@/components/Tooltip";
 
 type Tab = "users" | "ips";
 const MIN_PASSWORD_LENGTH = 6;
@@ -237,31 +238,34 @@ export function UsersPage() {
                     </td>
                     <td className="admin-users-table__actions is-actions" data-label="操作">
                       <div className="admin-users-table__action-row">
-                        <button
-                          className="admin-btn admin-btn--small"
-                          onClick={() => u.banned ? void setUserBanned(u, false) : setBanConfirm(u)}
-                          disabled={banPendingId === u.id}
-                          title={u.banned ? "解封" : "封禁"}
-                        >
-                          {u.banned ? <ShieldOff size={14} /> : <Ban size={14} />}
-                        </button>
-                        <button
-                          className="admin-btn admin-btn--small"
-                          onClick={() => {
-                            setResetPasswordId(u.id);
-                            setResetPasswordValue("");
-                          }}
-                          title="重置密码"
-                        >
-                          <Key size={14} />
-                        </button>
-                        <button
-                          className="admin-btn admin-btn--small is-danger"
-                          onClick={() => setDeleteConfirm(u)}
-                          title="删除"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <Tooltip label={u.banned ? "解封" : "封禁"}>
+                          <button
+                            className="admin-btn admin-btn--small"
+                            onClick={() => u.banned ? void setUserBanned(u, false) : setBanConfirm(u)}
+                            disabled={banPendingId === u.id}
+                          >
+                            {u.banned ? <ShieldOff size={14} /> : <Ban size={14} />}
+                          </button>
+                        </Tooltip>
+                        <Tooltip label="重置密码">
+                          <button
+                            className="admin-btn admin-btn--small"
+                            onClick={() => {
+                              setResetPasswordId(u.id);
+                              setResetPasswordValue("");
+                            }}
+                          >
+                            <Key size={14} />
+                          </button>
+                        </Tooltip>
+                        <Tooltip label="删除">
+                          <button
+                            className="admin-btn admin-btn--small is-danger"
+                            onClick={() => setDeleteConfirm(u)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </Tooltip>
                       </div>
                     </td>
                   </tr>
@@ -304,7 +308,6 @@ export function UsersPage() {
                       <button
                         className="admin-btn admin-btn--small"
                         onClick={() => setUnbanIPConfirm(ip.ip)}
-                        title="解除封禁"
                       >
                         解除封禁
                       </button>

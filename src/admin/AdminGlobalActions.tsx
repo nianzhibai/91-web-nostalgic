@@ -5,6 +5,7 @@ import { applyTheme, getCurrentTheme, isTheme, type Theme } from "@/lib/theme";
 import * as api from "./api";
 import { useToast } from "@/components/ToastContext";
 import { useNativeBackHandler } from "@/lib/useNativeBack";
+import { Tooltip } from "@/components/Tooltip";
 
 type ThemeOption = {
   id: Theme;
@@ -120,57 +121,61 @@ export function AdminGlobalActions({
       role="toolbar"
       aria-label="后台全局操作"
     >
-      <Link
-        to="/"
-        className="admin-global-action"
-        title="返回主站"
-        aria-label="返回主站"
-      >
-        <Home size={18} aria-hidden="true" />
-      </Link>
+      <Tooltip label="返回主站" side="bottom">
+        <Link
+          to="/"
+          className="admin-global-action"
+          aria-label="返回主站"
+        >
+          <Home size={18} aria-hidden="true" />
+        </Link>
+      </Tooltip>
 
-      <button
-        ref={themeTriggerRef}
-        type="button"
-        className={`admin-global-action${themeMenuOpen ? " is-active" : ""}`}
-        onClick={() => setThemeMenuOpen((open) => !open)}
-        title="主题外观"
-        aria-label="主题外观"
-        aria-haspopup="menu"
-        aria-expanded={themeMenuOpen}
-      >
-        <Palette size={18} aria-hidden="true" />
-      </button>
+      <Tooltip label="主题外观" side="bottom">
+        <button
+          ref={themeTriggerRef}
+          type="button"
+          className={`admin-global-action${themeMenuOpen ? " is-active" : ""}`}
+          onClick={() => setThemeMenuOpen((open) => !open)}
+          aria-label="主题外观"
+          aria-haspopup="menu"
+          aria-expanded={themeMenuOpen}
+        >
+          <Palette size={18} aria-hidden="true" />
+        </button>
+      </Tooltip>
 
-      <button
-        type="button"
-        className="admin-global-action"
-        onClick={onCheckUpdate}
-        disabled={checkingUpdate}
-        title={checkingUpdate ? "正在检查更新" : "检查更新"}
-        aria-label={checkingUpdate ? "正在检查更新" : "检查更新"}
-      >
-        {checkingUpdate ? (
-          <Loader2 className="admin-global-action__spin" size={18} aria-hidden="true" />
-        ) : (
-          <RefreshCw size={18} aria-hidden="true" />
-        )}
-      </button>
+      <Tooltip label={checkingUpdate ? "正在检查更新" : "检查更新"} side="bottom">
+        <button
+          type="button"
+          className="admin-global-action"
+          onClick={checkingUpdate ? undefined : onCheckUpdate}
+          aria-disabled={checkingUpdate || undefined}
+          aria-label={checkingUpdate ? "正在检查更新" : "检查更新"}
+        >
+          {checkingUpdate ? (
+            <Loader2 className="admin-global-action__spin" size={18} aria-hidden="true" />
+          ) : (
+            <RefreshCw size={18} aria-hidden="true" />
+          )}
+        </button>
+      </Tooltip>
 
-      <button
-        type="button"
-        className="admin-global-action admin-global-action--danger"
-        onClick={onLogout}
-        disabled={loggingOut}
-        title={loggingOut ? "正在退出" : "退出登录"}
-        aria-label={loggingOut ? "正在退出" : "退出登录"}
-      >
-        {loggingOut ? (
-          <Loader2 className="admin-global-action__spin" size={18} aria-hidden="true" />
-        ) : (
-          <LogOut size={18} aria-hidden="true" />
-        )}
-      </button>
+      <Tooltip label={loggingOut ? "正在退出" : "退出登录"} side="bottom">
+        <button
+          type="button"
+          className="admin-global-action admin-global-action--danger"
+          onClick={loggingOut ? undefined : onLogout}
+          aria-disabled={loggingOut || undefined}
+          aria-label={loggingOut ? "正在退出" : "退出登录"}
+        >
+          {loggingOut ? (
+            <Loader2 className="admin-global-action__spin" size={18} aria-hidden="true" />
+          ) : (
+            <LogOut size={18} aria-hidden="true" />
+          )}
+        </button>
+      </Tooltip>
 
       {themeMenuOpen && (
         <div

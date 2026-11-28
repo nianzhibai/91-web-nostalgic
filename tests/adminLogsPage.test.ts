@@ -91,6 +91,8 @@ test("admin log viewer is reachable from the authenticated admin layout", () => 
   assert.match(logsPageSource, /meta\?\.writeHealth\?\.lastError/);
   assert.match(logsPageSource, /createPortal\(logViewer, logViewerHost\)/);
   assert.match(logsPageSource, /copyTextToClipboard\(formatRawLine\(entry\)\)/);
+  assert.match(logsPageSource, /className="admin-log-row__copy"/);
+  assert.doesNotMatch(logsPageSource, /followPointer/);
   assert.match(adminCss, /\.admin-log-row\.is-warn\s*\{/);
   assert.match(adminCss, /\.admin-log-badge\.is-warn,/);
   assert.match(adminCss, /\.admin-log-badge\.is-debug\s*\{/);

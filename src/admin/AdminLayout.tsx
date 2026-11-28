@@ -21,6 +21,7 @@ import { AdminPageActionsProvider } from "./AdminPageActions";
 import { AdminRouteCache, getAdminRouteCacheKey } from "./AdminRouteCache";
 import { useAuth } from "./AuthContext";
 import { useToast } from "@/components/ToastContext";
+import { Tooltip, TooltipProvider } from "@/components/Tooltip";
 import { Modal } from "./Modal";
 import { getAdminPageTitle, shouldShowAdminPageHeader } from "./adminPageTitle";
 import { preloadRemainingAdminPageModules } from "./adminPagePreload";
@@ -103,7 +104,9 @@ export function AdminLayout() {
   const location = useLocation();
   return (
     <TelegramStatusProvider workspaceActive={location.pathname.startsWith("/admin/telegram")}>
-      <AdminLayoutContent />
+      <TooltipProvider>
+        <AdminLayoutContent />
+      </TooltipProvider>
     </TelegramStatusProvider>
   );
 }
@@ -406,22 +409,23 @@ function AdminLayoutContent() {
 
   return (
     <div className="admin-shell">
-      <button
-        ref={mobileNavigationToggleRef}
-        type="button"
-        className={`admin-mobile-nav-toggle${mobileNavigationOpen ? " is-open" : ""}`}
-        onClick={() => setMobileNavigationOpen((open) => !open)}
-        title={mobileNavigationOpen ? "关闭后台菜单" : "打开后台菜单"}
-        aria-label={mobileNavigationOpen ? "关闭后台菜单" : "打开后台菜单"}
-        aria-controls="admin-navigation"
-        aria-expanded={mobileNavigationOpen}
-      >
-        {mobileNavigationOpen ? (
-          <X size={18} aria-hidden="true" />
-        ) : (
-          <Menu size={18} aria-hidden="true" />
-        )}
-      </button>
+      <Tooltip label={mobileNavigationOpen ? "关闭后台菜单" : "打开后台菜单"} side="right">
+        <button
+          ref={mobileNavigationToggleRef}
+          type="button"
+          className={`admin-mobile-nav-toggle${mobileNavigationOpen ? " is-open" : ""}`}
+          onClick={() => setMobileNavigationOpen((open) => !open)}
+          aria-label={mobileNavigationOpen ? "关闭后台菜单" : "打开后台菜单"}
+          aria-controls="admin-navigation"
+          aria-expanded={mobileNavigationOpen}
+        >
+          {mobileNavigationOpen ? (
+            <X size={18} aria-hidden="true" />
+          ) : (
+            <Menu size={18} aria-hidden="true" />
+          )}
+        </button>
+      </Tooltip>
       <button
         type="button"
         className={`admin-mobile-nav-backdrop${mobileNavigationOpen ? " is-visible" : ""}`}

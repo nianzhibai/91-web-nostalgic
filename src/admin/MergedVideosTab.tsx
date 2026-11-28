@@ -13,6 +13,7 @@ import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminPaginationSync } from "./useAdminPaginationSync";
 import { useAdminResource } from "./useAdminResource";
 import { buildVideoSourceNameMap, mergedVideoSourceOptions } from "./videoSourceNames";
+import { Tooltip } from "@/components/Tooltip";
 
 const MERGED_PAGE_SIZE = 20;
 
@@ -244,9 +245,11 @@ export function MergedVideosTab({
                   <tr key={item.videoId}>
                     <td data-label="文件名">
                       <div className="admin-blacklist-filecell">
-                        <span className="admin-blacklist-filename" title={item.fileName || item.videoId}>
-                          {item.fileName || <span className="admin-text-faint">（无文件名）</span>}
-                        </span>
+                        <Tooltip label={item.fileName || item.videoId} overflowOnly>
+                          <span className="admin-blacklist-filename">
+                            {item.fileName || <span className="admin-text-faint">（无文件名）</span>}
+                          </span>
+                        </Tooltip>
                         <span
                           className={`admin-merged-state-pill is-${item.sourceState}${item.sharedSource ? " is-shared" : ""}`}
                         >
@@ -258,9 +261,11 @@ export function MergedVideosTab({
                       </div>
                     </td>
                     <td data-label="来源" className="admin-mono-cell admin-blacklist-source-cell">
-                      <span className="admin-blacklist-source-name" title={sourceName}>
-                        {sourceName}
-                      </span>
+                      <Tooltip label={sourceName} overflowOnly>
+                        <span className="admin-blacklist-source-name">
+                          {sourceName}
+                        </span>
+                      </Tooltip>
                     </td>
                     <td data-label="大小" className="admin-mono-cell">
                       {item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : "—"}
@@ -279,15 +284,16 @@ export function MergedVideosTab({
                           查看保留视频
                         </Link>
                         {canDeleteSource && (
-                          <button
-                            type="button"
-                            className="admin-btn admin-video-action-icon-button is-danger"
-                            onClick={() => setDeleteTarget(item)}
-                            title="删除重复源文件"
-                            aria-label={`删除 ${item.fileName || item.videoId} 源文件`}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                          </button>
+                          <Tooltip label="删除重复源文件">
+                            <button
+                              type="button"
+                              className="admin-btn admin-video-action-icon-button is-danger"
+                              onClick={() => setDeleteTarget(item)}
+                              aria-label={`删除 ${item.fileName || item.videoId} 源文件`}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </button>
+                          </Tooltip>
                         )}
                       </div>
                     </td>

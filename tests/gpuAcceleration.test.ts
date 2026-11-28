@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
-import { act, fireEvent, render } from "./helpers/dom";
+import { act, fireEvent, readTooltip, render } from "./helpers/dom";
 import { GPUAccelerationSettings } from "../src/admin/settings/GPUAccelerationSettings";
 import { DEFAULT_DRAFT, applyVisualFields, changedVisualFields, parseConfig } from "../src/admin/settings/configYaml";
 
@@ -77,7 +77,7 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
     ...props, enabled: true,
   })));
   assert.deepEqual(detail().textContent, "RTX 4060");
-  assert.equal(detail().getAttribute("title"), "NVIDIA GeForce RTX 4060 Laptop GPU");
+  assert.equal(await readTooltip(detail()), "NVIDIA GeForce RTX 4060 Laptop GPU");
   await act(async () => requests[0].resolve(Response.json({
     enabled: false, checked: true, available: false, reason: "过期的 GPU 检测错误", fallbackCount: 0,
   })));
@@ -86,7 +86,7 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
   assert.deepEqual(errors, ["未检测到可用的加速硬件"]);
   await act(async () => renderer!.rerender(createElement(GPUAccelerationSettings, props)));
   assert.equal(detail().textContent, "");
-  assert.equal(detail().getAttribute("title"), null);
+  assert.equal(await readTooltip(detail()), null);
   assert.equal(toggle().getAttribute("aria-describedby"), null);
   // A new parent callback is used when a slow probe finishes.
   const latestChanges: boolean[] = [];
@@ -145,12 +145,12 @@ test("GPU header restores compact model names from cached status", async (t) => 
     })); });
     const detail = renderer.container.querySelector<HTMLElement>("#generation-gpu-detail")!;
     assert.deepEqual(detail.textContent, compact ?? "");
-    assert.equal(detail.getAttribute("title"), full ?? null);
+    assert.equal(await readTooltip(detail), full ?? null);
     await act(async () => renderer.rerender(createElement(GPUAccelerationSettings, {
       enabled: false, disabled: false, onChange: () => {}, onError: () => assert.fail("Disabling must not notify"),
     })));
     assert.equal(detail.textContent, "");
-    assert.equal(detail.getAttribute("title"), null);
+    assert.equal(await readTooltip(detail), null);
     assert.equal(renderer.container.querySelector("#generation-gpu-toggle")!.getAttribute("aria-describedby"), null);
     await act(async () => renderer.unmount());
   }

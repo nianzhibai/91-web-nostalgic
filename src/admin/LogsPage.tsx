@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   Code2,
+  Copy,
   Download,
   Maximize2,
   Minimize2,
@@ -33,6 +34,7 @@ import {
   useAdminRouteRevalidation,
 } from "./AdminRouteCache";
 import { copyTextToClipboard } from "../lib/clipboard";
+import { Tooltip } from "@/components/Tooltip";
 
 const AUTO_REFRESH_STORAGE_KEY = "admin.logs.autoRefresh";
 const EMPTY_LOG_ENTRIES: api.AdminLogEntry[] = [];
@@ -772,10 +774,9 @@ export function LogsPage() {
                       const parsedHTTP = structuredHTTPAccessLog(entry);
                       return (
                         <div
-                          className={`admin-log-row is-${entry.level}`}
                           key={entry.id}
+                          className={`admin-log-row is-${entry.level}`}
                           data-log-entry-id={entry.id}
-                          title="双击复制这条日志"
                           onDoubleClick={() => void copyLogLine(entry)}
                         >
                           <time dateTime={entry.timestamp}>
@@ -791,12 +792,11 @@ export function LogsPage() {
                             {parsedHTTP ? (
                               <>
                                 {parsedHTTP.requestId && (
-                                  <span
-                                    className="admin-log-pill is-request"
-                                    title={`请求 ID：${parsedHTTP.requestId}`}
-                                  >
-                                    <span className="admin-log-pill__value">{parsedHTTP.requestId}</span>
-                                  </span>
+                                  <Tooltip label={`请求 ID：${parsedHTTP.requestId}`}>
+                                    <span className="admin-log-pill is-request">
+                                      <span className="admin-log-pill__value">{parsedHTTP.requestId}</span>
+                                    </span>
+                                  </Tooltip>
                                 )}
                                 <span
                                   className={`admin-log-badge is-status-${Math.floor(parsedHTTP.status / 100)}`}
@@ -812,12 +812,11 @@ export function LogsPage() {
                                 <span className="admin-log-badge is-method">
                                   {parsedHTTP.method}
                                 </span>
-                                <span
-                                  className="admin-log-path"
-                                  title={parsedHTTP.path}
-                                >
-                                  {parsedHTTP.path}
-                                </span>
+                                <Tooltip label={parsedHTTP.path} overflowOnly>
+                                  <span className="admin-log-path">
+                                    {parsedHTTP.path}
+                                  </span>
+                                </Tooltip>
                                 <span className="admin-log-message is-muted">
                                   {formatByteCount(parsedHTTP.bytes)}
                                 </span>
@@ -835,6 +834,20 @@ export function LogsPage() {
                               </>
                             )}
                           </div>
+                          <Tooltip label="复制日志">
+                            <button
+                              type="button"
+                              className="admin-log-row__copy"
+                              aria-label="复制这条日志"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void copyLogLine(entry);
+                              }}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                            >
+                              <Copy size={13} aria-hidden="true" />
+                            </button>
+                          </Tooltip>
                         </div>
                       );
                     })}

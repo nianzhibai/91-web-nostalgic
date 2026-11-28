@@ -420,7 +420,6 @@ function ShortsSlideImpl({
           <ShortsSlideActionRail
             detailPath={detailPath}
             sourceLabel={item.sourceLabel}
-            isDesktop={isDesktop}
             isActive={isActive}
             isLiked={isLiked}
             likeCount={likeCount}

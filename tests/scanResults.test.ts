@@ -24,7 +24,7 @@ test("scan details retain status and counts without internal messages", () => {
   const markup = renderToStaticMarkup(createElement(ScanResultDetails, { result: canceled }));
   const html = markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   for (const text of ["已取消", "已扫描 7", "新增 2", "更新 1", "跳过 4", "清理 2", "错误 25"]) assert.ok(html.includes(text), text);
-  assert.match(markup, /<time dateTime="2026-09-05T10:01:00Z" title="结束时间：/);
+  assert.match(markup, /<time dateTime="2026-09-05T10:01:00Z"[^>]*aria-label="结束时间：/);
   for (const text of ["context canceled", "子目录读取失败", "日志"]) assert.ok(!html.includes(text), text);
 });
 

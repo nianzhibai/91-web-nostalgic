@@ -28,6 +28,7 @@ import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminFloatingActionSpace } from "./useAdminFloatingActionSpace";
 import { useAdminResource } from "./useAdminResource";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
+import { Tooltip } from "@/components/Tooltip";
 
 const RESUME_KEY = "video-site-91-backup-upload-v1";
 const RESTORE_CONFIRMATION_GRACE_MS = 30_000;
@@ -1079,20 +1080,23 @@ export function BackupPage() {
               )}
               从服务器接收
             </button>
-            <button
-              type="button"
-              className="admin-btn"
-              onClick={handleLocalUploadEntry}
-              disabled={!data || uploading || finalizing}
-              title={
+            <Tooltip
+              label={
                 resumeHint
                   ? `检测到未完成上传：${resumeHint.fileName}，重新选择同一文件继续`
                   : undefined
               }
             >
-              <FileIcon size={14} />
-              从本地上传
-            </button>
+              <button
+                type="button"
+                className="admin-btn"
+                onClick={handleLocalUploadEntry}
+                disabled={!data || uploading || finalizing}
+              >
+                <FileIcon size={14} />
+                从本地上传
+              </button>
+            </Tooltip>
             <input
               ref={localFileInput}
               type="file"
@@ -1154,41 +1158,42 @@ export function BackupPage() {
                     key={record.id}
                   >
                     <div className="backup-record__line">
-                      <button
-                        type="button"
-                        className="backup-record__main"
-                        onClick={() => setExpandedBackupId((current) => (
-                          current === record.id ? "" : record.id
-                        ))}
-                        aria-expanded={expanded}
-                        title={expanded ? "收起备份内容" : "展开备份内容"}
-                      >
-                        <span className="backup-record__icon">
-                          <Archive size={21} />
-                        </span>
-                        <span className="backup-record__body">
-                          <span className="backup-record__name">{record.name}</span>
-                          <span className="backup-record__meta">
-                            <span>{formatBytes(record.size)}</span>
-                            <span>{formatTime(record.createdAt)}</span>
-                            {record.imported && <span className="backup-badge">迁移</span>}
-                            <span className={`backup-verify is-${record.verificationStatus}`}>
-                              {record.verificationStatus === "verified"
-                                ? "已校验"
-                                : record.verificationStatus === "invalid"
-                                  ? "校验失败"
-                                  : "待校验"}
-                            </span>
-                            <span className="backup-record__scope-trigger">
-                              {scopeLabels.length} 项备份内容
-                              <ChevronDown size={14} aria-hidden="true" />
-                            </span>
+                      <Tooltip label={expanded ? "收起备份内容" : "展开备份内容"}>
+                        <button
+                          type="button"
+                          className="backup-record__main"
+                          onClick={() => setExpandedBackupId((current) => (
+                            current === record.id ? "" : record.id
+                          ))}
+                          aria-expanded={expanded}
+                        >
+                          <span className="backup-record__icon">
+                            <Archive size={21} />
                           </span>
-                          {record.verificationError && (
-                            <span className="backup-record__error">{record.verificationError}</span>
-                          )}
-                        </span>
-                      </button>
+                          <span className="backup-record__body">
+                            <span className="backup-record__name">{record.name}</span>
+                            <span className="backup-record__meta">
+                              <span>{formatBytes(record.size)}</span>
+                              <span>{formatTime(record.createdAt)}</span>
+                              {record.imported && <span className="backup-badge">迁移</span>}
+                              <span className={`backup-verify is-${record.verificationStatus}`}>
+                                {record.verificationStatus === "verified"
+                                  ? "已校验"
+                                  : record.verificationStatus === "invalid"
+                                    ? "校验失败"
+                                    : "待校验"}
+                              </span>
+                              <span className="backup-record__scope-trigger">
+                                {scopeLabels.length} 项备份内容
+                                <ChevronDown size={14} aria-hidden="true" />
+                              </span>
+                            </span>
+                            {record.verificationError && (
+                              <span className="backup-record__error">{record.verificationError}</span>
+                            )}
+                          </span>
+                        </button>
+                      </Tooltip>
                       <div className="backup-record__actions">
                         <a className="admin-btn" href={api.backupDownloadURL(record.id)}>
                           下载

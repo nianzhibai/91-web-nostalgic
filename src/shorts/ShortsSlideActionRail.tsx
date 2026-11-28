@@ -7,7 +7,6 @@ import { getDriveShortName } from "./shortsFormat";
 type ShortsSlideActionRailProps = {
   detailPath: string;
   sourceLabel?: string;
-  isDesktop: boolean;
   isActive: boolean;
   isLiked: boolean;
   likeCount: number;
@@ -26,7 +25,6 @@ type ShortsSlideActionRailProps = {
 export function ShortsSlideActionRail({
   detailPath,
   sourceLabel,
-  isDesktop,
   isActive,
   isLiked,
   likeCount,
@@ -47,10 +45,11 @@ export function ShortsSlideActionRail({
         className="shorts-slide__actions"
         onClick={(e) => e.stopPropagation()}
       >
-        <ShortsTooltip label="来源" shortcut={SHORTS_ACTION_SHORTCUTS.source} placement="left" enabled={isDesktop}>
+        <ShortsTooltip label="来源" shortcut={SHORTS_ACTION_SHORTCUTS.source} placement="left">
           <Link
             to={detailPath}
             className="shorts-drive-badge"
+            data-shorts-no-swipe=""
             aria-label="来源"
             aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.source}
             data-shorts-shortcut={SHORTS_ACTION_SHORTCUTS.source}
@@ -64,12 +63,12 @@ export function ShortsSlideActionRail({
           label={isLiked ? "取消点赞" : "点赞"}
           shortcut={SHORTS_ACTION_SHORTCUTS.like}
           placement="left"
-          enabled={isDesktop}
           anchorIcon
         >
           <button
             type="button"
             data-shorts-like=""
+            data-shorts-no-swipe=""
             className={`shorts-slide__action ${isLiked ? "is-liked" : ""}`}
             aria-label={isLiked ? "取消点赞" : "点赞"}
             aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.like}
@@ -87,13 +86,13 @@ export function ShortsSlideActionRail({
           label="分享"
           shortcut={SHORTS_ACTION_SHORTCUTS.share}
           placement="left"
-          enabled={isDesktop}
           disabled={isSharing}
           anchorIcon
         >
           <button
             type="button"
             className="shorts-slide__action"
+            data-shorts-no-swipe=""
             aria-label="分享"
             aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.share}
             data-shorts-shortcut={SHORTS_ACTION_SHORTCUTS.share}
@@ -111,13 +110,13 @@ export function ShortsSlideActionRail({
             label="隐藏"
             shortcut={SHORTS_ACTION_SHORTCUTS.hide}
             placement="left"
-            enabled={isDesktop}
             disabled={isMarkedHidden}
             anchorIcon
           >
             <button
               type="button"
               className="shorts-slide__action"
+              data-shorts-no-swipe=""
               aria-label="隐藏"
               aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.hide}
               data-shorts-shortcut={SHORTS_ACTION_SHORTCUTS.hide}

@@ -68,6 +68,8 @@ import {
   type ShortsPagerGestureEnd,
 } from "@/shorts/useShortsSwipePager";
 import { ShortsSlide } from "@/shorts/ShortsSlide";
+import { ShortsTooltip } from "@/shorts/ShortsTooltip";
+import { SHORTS_CONTROL_SHORTCUTS } from "@/shorts/controlShortcuts";
 import { ShortsLoadingSpinner } from "@/shorts/ShortsSlideOverlays";
 import {
   adjacentShortsSlide,
@@ -810,48 +812,58 @@ function ShortsPlayback({
         {isDesktop && isFullscreen && (
           <ShortsFullscreenExit onExit={() => void exitShortsFullscreen()} />
         )}
-        <Link
-          to="/"
-          className="shorts-header__back"
-          aria-label="返回首页"
-          title="返回首页"
-          onClick={handleBackToHomeClick}
-        >
-          <ChevronLeft size={28} strokeWidth={2.5} />
-          <span className="shorts-header__back-label">返回首页</span>
-        </Link>
+        <ShortsTooltip label="返回首页" placement="bottom">
+          <Link
+            to="/"
+            className="shorts-header__back"
+            aria-label="返回首页"
+            onClick={handleBackToHomeClick}
+          >
+            <ChevronLeft size={28} strokeWidth={2.5} />
+            <span className="shorts-header__back-label">返回首页</span>
+          </Link>
+        </ShortsTooltip>
         <div className="shorts-header__actions">
           {fullscreenSupported && !isFullscreen && (
+            <ShortsTooltip label="进入全屏" shortcut={SHORTS_CONTROL_SHORTCUTS.fullscreen} placement="bottom">
+              <button
+                type="button"
+                className="shorts-header__icon-btn shorts-header__fullscreen"
+                aria-label="进入全屏"
+                aria-keyshortcuts={SHORTS_CONTROL_SHORTCUTS.fullscreen}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void requestFullscreen();
+                }}
+              >
+                <Maximize size={24} strokeWidth={2.25} />
+              </button>
+            </ShortsTooltip>
+          )}
+          <ShortsTooltip
+            label={muted ? "取消静音" : "静音"}
+            shortcut="M"
+            placement="bottom"
+            disabled={items.length === 0}
+          >
             <button
               type="button"
-              className="shorts-header__icon-btn shorts-header__fullscreen"
-              aria-label="进入全屏"
-              title="进入全屏"
-              onClick={(event) => {
-                event.stopPropagation();
-                void requestFullscreen();
+              className="shorts-header__icon-btn"
+              aria-label={muted ? "取消静音" : "静音"}
+              aria-keyshortcuts="M"
+              disabled={items.length === 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleMuteButtonClick();
               }}
             >
-              <Maximize size={24} strokeWidth={2.25} />
+              {muted ? (
+                <VolumeX size={26} strokeWidth={2.25} />
+              ) : (
+                <Volume2 size={26} strokeWidth={2.25} />
+              )}
             </button>
-          )}
-          <button
-            type="button"
-            className="shorts-header__icon-btn"
-            aria-label={muted ? "取消静音" : "静音"}
-            title={muted ? "取消静音" : "静音"}
-            disabled={items.length === 0}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleMuteButtonClick();
-            }}
-          >
-            {muted ? (
-              <VolumeX size={26} strokeWidth={2.25} />
-            ) : (
-              <Volume2 size={26} strokeWidth={2.25} />
-            )}
-          </button>
+          </ShortsTooltip>
         </div>
       </header>
 

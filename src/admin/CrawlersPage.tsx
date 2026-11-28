@@ -38,6 +38,7 @@ import { useAdminFloatingActionSpace } from "./useAdminFloatingActionSpace";
 import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminResource } from "./useAdminResource";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
+import { Tooltip } from "@/components/Tooltip";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -699,7 +700,9 @@ function CrawlerEditorModal({
                   <span>{form.scriptSourceUrl ? "链接导入" : "本地导入"}</span>
                   <span>{form.feeds.length} 个可选栏目</span>
                 </div>
-                {form.scriptSourceUrl && <p className="admin-crawler-script-source" title={form.scriptSourceUrl}>{form.scriptSourceUrl}</p>}
+                {form.scriptSourceUrl && <Tooltip label={form.scriptSourceUrl} overflowOnly>
+                  <p className="admin-crawler-script-source">{form.scriptSourceUrl}</p>
+                </Tooltip>}
                 <div className="admin-crawler-current-script__actions">
                   {replacingScript ? (
                     <button type="button" className="admin-btn" onClick={cancelReplace} disabled={busy}>取消替换</button>
@@ -718,15 +721,16 @@ function CrawlerEditorModal({
                         替换脚本文件
                       </button>
                       {form.scriptSourceUrl && (
-                        <button
-                          type="button"
-                          className="admin-btn"
-                          onClick={updateFromSource}
-                          disabled={busy}
-                          title={`从 ${form.scriptSourceUrl} 重新拉取脚本`}
-                        >
-                          {importing ? "更新中..." : "从原链接更新"}
-                        </button>
+                        <Tooltip label={`从 ${form.scriptSourceUrl} 重新拉取脚本`}>
+                          <button
+                            type="button"
+                            className="admin-btn"
+                            onClick={updateFromSource}
+                            disabled={busy}
+                          >
+                            {importing ? "更新中..." : "从原链接更新"}
+                          </button>
+                        </Tooltip>
                       )}
                     </>
                   )}

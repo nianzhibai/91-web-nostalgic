@@ -10,6 +10,7 @@ import { SkipDirsLoadingIndicator } from "./drive/SkipDirsLoadingIndicator";
 import { ScanResultDetails } from "./drive/ScanResultDetails";
 import { SkipDirsIcon } from "./icons/SkipDirsIcon";
 import { DriveGenerationActions } from "./drive/DriveGenerationActions";
+import { Tooltip } from "@/components/Tooltip";
 
 const DRIVE_LIST_SKELETON_COUNT = 6;
 const DRIVE_GENERATION_SECTIONS = [
@@ -44,14 +45,15 @@ export function DriveDetailLoading({ driveId, onBack }: { driveId: string; onBac
   return (
     <section className="admin-page admin-drives-page">
       <header className="admin-drive-detail__header-bar">
-        <button
-          type="button"
-          className="admin-drive-detail__back-btn"
-          onClick={onBack}
-          title="返回网盘列表"
-        >
-          <ArrowLeft size={16} />
-        </button>
+        <Tooltip label="返回网盘列表">
+          <button
+            type="button"
+            className="admin-drive-detail__back-btn"
+            onClick={onBack}
+          >
+            <ArrowLeft size={16} />
+          </button>
+        </Tooltip>
         <div className="admin-drive-detail__title-wrap">
           <h1 className="admin-drive-detail__title">网盘详情</h1>
         </div>

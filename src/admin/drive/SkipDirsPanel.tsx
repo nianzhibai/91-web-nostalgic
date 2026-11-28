@@ -5,6 +5,7 @@ import { SkipDirsIcon } from "../icons/SkipDirsIcon";
 import { useToast } from "@/components/ToastContext";
 import { SkipDirsLoadingIndicator } from "./SkipDirsLoadingIndicator";
 import { useDirectoryChildren } from "./useDirectoryChildren";
+import { Tooltip } from "@/components/Tooltip";
 
 const AUTO_SAVE_DELAY_MS = 300;
 const AUTO_SAVE_RETRY_BASE_MS = 1000;
@@ -242,25 +243,27 @@ export function SkipDirsPanel({ drive, directoryVersion, onSaved }: SkipDirsPane
         </div>
         <div className={`admin-skipdirs-header-actions${hasFailedDirectories ? " has-retry" : ""}`}>
           {saveStatusText && (
-            <span
-              className={`admin-skipdirs-autosave ${saveStatusClass}`.trim()}
-              role="status"
-              aria-live="polite"
-              title={saveStatusText}
-            >
-              {saveStatusText}
-            </span>
+            <Tooltip label={saveStatusText} overflowOnly>
+              <span
+                className={`admin-skipdirs-autosave ${saveStatusClass}`.trim()}
+                role="status"
+                aria-live="polite"
+              >
+                {saveStatusText}
+              </span>
+            </Tooltip>
           )}
           {hasFailedDirectories && (
             <div className="admin-skipdirs-retry-slot">
-              <button
-                type="button"
-                className="admin-btn admin-skipdirs-retry"
-                onClick={retryFailedDirectories}
-                title="重试加载失败的目录"
-              >
-                重试
-              </button>
+              <Tooltip label="重试加载失败的目录">
+                <button
+                  type="button"
+                  className="admin-btn admin-skipdirs-retry"
+                  onClick={retryFailedDirectories}
+                >
+                  重试
+                </button>
+              </Tooltip>
             </div>
           )}
         </div>
@@ -335,34 +338,36 @@ function DirTreeNode({
           className={`admin-skipdirs-row${dimmed ? " is-dimmed" : ""}`}
           style={{ "--depth": depth - 1 } as CSSProperties}
         >
-          <button
-            type="button"
-            onClick={handleToggleOpen}
-            className={`admin-skipdirs-toggle${open ? " is-open" : ""}`}
-            aria-label={`${open ? "折叠" : "展开"}目录 ${name}`}
-            aria-expanded={open}
-            title={name}
-          >
-            <ChevronRight className="admin-skipdirs-chevron" size={14} aria-hidden="true" />
-            {open ? (
-              <FolderOpen className="admin-skipdirs-folder" size={16} aria-hidden="true" />
-            ) : (
-              <Folder className="admin-skipdirs-folder" size={16} aria-hidden="true" />
-            )}
-            <span className="admin-skipdirs-name">{name}</span>
-          </button>
+          <Tooltip label={name} overflowOnly>
+            <button
+              type="button"
+              onClick={handleToggleOpen}
+              className={`admin-skipdirs-toggle${open ? " is-open" : ""}`}
+              aria-label={`${open ? "折叠" : "展开"}目录 ${name}`}
+              aria-expanded={open}
+            >
+              <ChevronRight className="admin-skipdirs-chevron" size={14} aria-hidden="true" />
+              {open ? (
+                <FolderOpen className="admin-skipdirs-folder" size={16} aria-hidden="true" />
+              ) : (
+                <Folder className="admin-skipdirs-folder" size={16} aria-hidden="true" />
+              )}
+              <span className="admin-skipdirs-name">{name}</span>
+            </button>
+          </Tooltip>
 
-          <button
-            type="button"
-            className={`admin-skipdirs-visibility${isSelected ? " is-hidden" : ""}`}
-            aria-pressed={isSelected}
-            onClick={() => onToggle(id)}
-            disabled={disabled}
-            aria-label={visibilityLabel}
-            title={ancestorSkipped ? `${visibilityLabel}（父目录已隐藏）` : visibilityLabel}
-          >
-            {isSelected ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-          </button>
+          <Tooltip label={ancestorSkipped ? `${visibilityLabel}（父目录已隐藏）` : visibilityLabel}>
+            <button
+              type="button"
+              className={`admin-skipdirs-visibility${isSelected ? " is-hidden" : ""}`}
+              aria-pressed={isSelected}
+              onClick={() => onToggle(id)}
+              disabled={disabled}
+              aria-label={visibilityLabel}
+            >
+              {isSelected ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </Tooltip>
         </div>
       )}
 

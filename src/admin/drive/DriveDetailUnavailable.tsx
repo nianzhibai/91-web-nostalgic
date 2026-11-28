@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { ArrowLeft, CircleAlert, CloudOff, RefreshCw } from "lucide-react";
+import { Tooltip } from "@/components/Tooltip";
 
 type DriveDetailUnavailableProps = {
   notFound: boolean;
@@ -15,15 +16,16 @@ export function DriveDetailUnavailable({ notFound, retrying, onBack, onRetry }: 
   return (
     <section className="admin-page admin-drives-page">
       <header className="admin-drive-detail__header-bar">
-        <button
-          type="button"
-          className="admin-drive-detail__back-btn"
-          onClick={onBack}
-          aria-label="返回网盘列表"
-          title="返回网盘列表"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </button>
+        <Tooltip label="返回网盘列表">
+          <button
+            type="button"
+            className="admin-drive-detail__back-btn"
+            onClick={onBack}
+            aria-label="返回网盘列表"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+        </Tooltip>
         <h1 className="admin-drive-detail__title">网盘详情</h1>
       </header>
 

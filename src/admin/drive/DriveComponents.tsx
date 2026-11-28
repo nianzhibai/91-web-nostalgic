@@ -10,6 +10,7 @@ import {
   generationDetail,
   generationTitle,
 } from "./constants";
+import { Tooltip } from "@/components/Tooltip";
 
 export function StatusTag({
   status,
@@ -28,9 +29,11 @@ export function StatusTag({
   }
   if (status === "error")
     return (
-      <span className="admin-status is-error" title={error}>
-        错误
-      </span>
+      <Tooltip label={error}>
+        <span className="admin-status is-error">
+          错误
+        </span>
+      </Tooltip>
     );
   return <span className="admin-status">{status || "未连接"}</span>;
 }
@@ -112,11 +115,10 @@ export function DriveGenerationPanel({
           <Activity size={16} />
           <span>生成状态</span>
         </div>
-        <div
-          className="admin-drive-parallelism"
-          title="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效"
-        >
-          <span className="admin-drive-parallelism__label" aria-hidden="true">生成并发</span>
+        <div className="admin-drive-parallelism">
+          <Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">
+            <span className="admin-drive-parallelism__label" aria-hidden="true">生成并发</span>
+          </Tooltip>
           <Select
             size="sm"
             aria-label="单盘生成并发"
@@ -201,12 +203,13 @@ function DriveGenCol({
     <div className="admin-gen-col">
       <div className="admin-gen-col__head">
         <span className="admin-gen-col__label">{label}</span>
-        <span
-          className={`admin-status admin-generation-state is-${generationStateClass(state)}`}
-          title={title || undefined}
-        >
-          {stateLabel}
-        </span>
+        <Tooltip label={title || undefined}>
+          <span
+            className={`admin-status admin-generation-state is-${generationStateClass(state)}`}
+          >
+            {stateLabel}
+          </span>
+        </Tooltip>
       </div>
       {detail && <div className="admin-gen-col__detail">{detail}</div>}
       {showScanProgress && (

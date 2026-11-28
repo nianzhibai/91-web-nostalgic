@@ -15,10 +15,12 @@ const adminCss = readFileSync(new URL("../src/styles/admin.css", import.meta.url
 
 test("home, theme, update, and logout are layout-level global actions", () => {
   assert.match(globalActionsSource, /role="toolbar"[\s\S]*?aria-label="后台全局操作"/);
-  assert.match(globalActionsSource, /<Link[\s\S]*?to="\/"[\s\S]*?title="返回主站"/);
-  assert.match(globalActionsSource, /title="主题外观"/);
-  assert.match(globalActionsSource, /title=\{checkingUpdate \? "正在检查更新" : "检查更新"\}/);
-  assert.match(globalActionsSource, /title=\{loggingOut \? "正在退出" : "退出登录"\}/);
+  assert.match(globalActionsSource, /<Tooltip label="返回主站" side="bottom">\s*<Link[\s\S]*?to="\/"/);
+  assert.match(globalActionsSource, /<Tooltip label="主题外观" side="bottom">/);
+  assert.match(globalActionsSource, /<Tooltip label=\{checkingUpdate \? "正在检查更新" : "检查更新"\} side="bottom">/);
+  assert.match(globalActionsSource, /aria-disabled=\{checkingUpdate \|\| undefined\}/);
+  assert.match(globalActionsSource, /<Tooltip label=\{loggingOut \? "正在退出" : "退出登录"\} side="bottom">/);
+  assert.match(globalActionsSource, /aria-disabled=\{loggingOut \|\| undefined\}/);
   assert.match(layoutSource, /<AdminGlobalActions[\s\S]*?checkingUpdate=\{checkingUpdate\}[\s\S]*?loggingOut=\{loggingOut\}/);
   assert.doesNotMatch(layoutSource, /返回主站|admin-nav__group--home/);
   assert.doesNotMatch(layoutSource, /to="\/admin\/theme"|admin-nav__action|admin-sidebar__mobile-panel/);

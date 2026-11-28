@@ -63,6 +63,7 @@ import { LocalStorageIcon } from "@/components/icons/LocalStorageIcon";
 import { TelegramIcon } from "@/components/icons/TelegramIcon";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
 import { buildVideoSourceNameMap, LOCAL_UPLOAD_SOURCE_ID } from "./videoSourceNames";
+import { Tooltip } from "@/components/Tooltip";
 
 const DESKTOP_CURRENT_VIDEOS_PAGE_SIZE = 16;
 const MOBILE_CURRENT_VIDEOS_PAGE_SIZE = 10;
@@ -345,23 +346,23 @@ function VideoSourceNavigation({
         {sourceItems.map((source) => {
           const selected = activeView === "current" && activeSourceKey === source.key;
           return (
-            <button
-              key={source.key}
-              type="button"
-              aria-pressed={selected}
-              className={`admin-video-source-tab${selected ? " is-active" : ""}`}
-              title={source.label}
-              onClick={() => onSelectSource(source.key)}
-            >
-              <VideoSourceNavigationIcon
-                drive={source.drive}
-                crawler={source.crawler}
-                upload={source.upload}
-                telegram={source.telegram}
-                all={source.all}
-              />
-              <span className="admin-video-source-tab__label">{source.label}</span>
-            </button>
+            <Tooltip key={source.key} label={source.label} overflowOnly>
+              <button
+                type="button"
+                aria-pressed={selected}
+                className={`admin-video-source-tab${selected ? " is-active" : ""}`}
+                onClick={() => onSelectSource(source.key)}
+              >
+                <VideoSourceNavigationIcon
+                  drive={source.drive}
+                  crawler={source.crawler}
+                  upload={source.upload}
+                  telegram={source.telegram}
+                  all={source.all}
+                />
+                <span className="admin-video-source-tab__label">{source.label}</span>
+              </button>
+            </Tooltip>
           );
         })}
       </div>
@@ -1119,9 +1120,11 @@ function CurrentVideosTab({
             <ul className="admin-delete-preview__list">
               {batchDeleteReport.failures.map((failure) => (
                 <li key={failure.id} className="admin-delete-preview__item">
-                  <span className="admin-delete-preview__name" title={failure.label}>
-                    {failure.label}
-                  </span>
+                  <Tooltip label={failure.label} overflowOnly>
+                    <span className="admin-delete-preview__name">
+                      {failure.label}
+                    </span>
+                  </Tooltip>
                   <span className="admin-delete-preview__reason">{failure.reason}</span>
                 </li>
               ))}
@@ -1144,9 +1147,11 @@ function DeletionSourceList({
     <ul className="admin-delete-preview__list">
       {preview.sources.map((source, index) => (
         <li key={`${source.driveId}:${source.fileId}`} className="admin-delete-preview__item">
-          <span className="admin-delete-preview__name" title={source.fileName}>
-            {source.fileName || source.fileId}
-          </span>
+          <Tooltip label={source.fileName} overflowOnly>
+            <span className="admin-delete-preview__name">
+              {source.fileName || source.fileId}
+            </span>
+          </Tooltip>
           <span className="admin-delete-preview__meta">
             <span>{driveNames.get(source.driveId) ?? source.driveId}</span>
             {index === 0 && <span className="admin-delete-preview__badge">当前文件</span>}
@@ -1184,9 +1189,11 @@ function BatchDeletionScope({
       <div className="admin-delete-preview__groups">
         {duplicates.map(([id, preview]) => (
           <section key={id} className="admin-delete-preview__group">
-            <h3 className="admin-delete-preview__group-title" title={videoLabel(id)}>
-              {videoLabel(id)}
-            </h3>
+            <Tooltip label={videoLabel(id)} overflowOnly>
+              <h3 className="admin-delete-preview__group-title">
+                {videoLabel(id)}
+              </h3>
+            </Tooltip>
             <DeletionSourceList preview={preview} driveNames={driveNames} />
           </section>
         ))}
@@ -1490,29 +1497,32 @@ function BlacklistTab({
                 return (
                 <tr key={v.id}>
                   <td className="admin-blacklist-select-cell">
-                    <label
-                      className={`admin-video-card__select admin-blacklist-row-select${selectionDisabled ? " is-disabled" : ""}`}
-                      title={selectionDisabled ? "当前不可选择" : isSelected ? "取消选择" : "选择视频"}
-                    >
-                      <input
-                        className="admin-video-card__select-input"
-                        type="checkbox"
-                        checked={isSelected}
-                        disabled={selectionDisabled}
-                        onChange={() => toggleSelect(v)}
-                        aria-label={isSelected ? `取消选择「${selectionLabel}」` : `选择「${selectionLabel}」`}
-                      />
-                      <span
-                        className={`admin-video-card__select-box${isSelected ? " is-checked" : ""}`}
-                        aria-hidden="true"
+                    <Tooltip label={selectionDisabled ? "当前不可选择" : isSelected ? "取消选择" : "选择视频"}>
+                      <label
+                        className={`admin-video-card__select admin-blacklist-row-select${selectionDisabled ? " is-disabled" : ""}`}
                       >
-                        {isSelected && <Check size={12} />}
-                      </span>
-                    </label>
+                        <input
+                          className="admin-video-card__select-input"
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={selectionDisabled}
+                          onChange={() => toggleSelect(v)}
+                          aria-label={isSelected ? `取消选择「${selectionLabel}」` : `选择「${selectionLabel}」`}
+                        />
+                        <span
+                          className={`admin-video-card__select-box${isSelected ? " is-checked" : ""}`}
+                          aria-hidden="true"
+                        >
+                          {isSelected && <Check size={12} />}
+                        </span>
+                      </label>
+                    </Tooltip>
                   </td>
                   <td data-label="文件名">
                     <div className="admin-blacklist-filecell">
-                      <span className="admin-blacklist-filename" title={v.fileName || undefined}>{v.fileName || <span className="admin-text-faint">（无文件名）</span>}</span>
+                      <Tooltip label={v.fileName || undefined} overflowOnly>
+                        <span className="admin-blacklist-filename">{v.fileName || <span className="admin-text-faint">（无文件名）</span>}</span>
+                      </Tooltip>
                       {v.sourceDeleted ? (
                         <span className="admin-blacklist-reason-pill">源文件已删</span>
                       ) : v.reason === "blacklisted_content" ? (
@@ -1521,20 +1531,23 @@ function BlacklistTab({
                     </div>
                   </td>
                   <td data-label="来源" className="admin-mono-cell admin-blacklist-source-cell">
-                    <span className="admin-blacklist-source-name" title={sourceName}>{sourceName}</span>
+                    <Tooltip label={sourceName} overflowOnly>
+                      <span className="admin-blacklist-source-name">{sourceName}</span>
+                    </Tooltip>
                   </td>
                   <td className="is-actions" data-label="操作">
                     <div className="admin-blacklist-actions">
                       {v.restorePolicy !== "none" ? (
-                        <button
-                          type="button"
-                          className="admin-btn"
-                          onClick={() => setRemoveTarget(v)}
-                          disabled={sourceDeleteRunning}
-                          title={sourceDeleteRunning ? "源文件删除任务运行中" : "取消拉黑"}
-                        >
-                          取消拉黑
-                        </button>
+                        <Tooltip label={sourceDeleteRunning ? "源文件删除任务运行中" : "取消拉黑"}>
+                          <button
+                            type="button"
+                            className="admin-btn"
+                            onClick={() => setRemoveTarget(v)}
+                            disabled={sourceDeleteRunning}
+                          >
+                            取消拉黑
+                          </button>
+                        </Tooltip>
                       ) : (
                         <span className="admin-blacklist-unavailable">
                           不可恢复
@@ -1819,16 +1832,17 @@ function VideoDeleteIconButton({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      className="admin-btn admin-video-action-icon-button is-danger"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={ariaLabel}
-    >
-      <Trash2 size={15} aria-hidden="true" />
-    </button>
+    <Tooltip label={title}>
+      <button
+        type="button"
+        className="admin-btn admin-video-action-icon-button is-danger"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={ariaLabel}
+      >
+        <Trash2 size={15} aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -1856,9 +1870,11 @@ function CurrentVideoCard({
       <dl className="admin-video-card__meta">
         <div className="admin-video-card__meta-item">
           <dt>来源</dt>
-          <dd className="admin-video-card__source" title={driveName}>
-            {driveName}
-          </dd>
+          <Tooltip label={driveName} overflowOnly>
+            <dd className="admin-video-card__source">
+              {driveName}
+            </dd>
+          </Tooltip>
         </div>
         <div className="admin-video-card__meta-item is-duration">
           <dt>时长</dt>
@@ -1868,36 +1884,39 @@ function CurrentVideoCard({
 
       <footer className="admin-video-card__actions">
         <div className="admin-video-card__utility-actions">
-          <button
-            type="button"
-            className="admin-btn admin-video-action-icon-button"
-            onClick={onEdit}
-            title="编辑视频"
-            aria-label="编辑视频"
-          >
-            <Edit size={15} />
-          </button>
+          <Tooltip label="编辑视频">
+            <button
+              type="button"
+              className="admin-btn admin-video-action-icon-button"
+              onClick={onEdit}
+              aria-label="编辑视频"
+            >
+              <Edit size={15} />
+            </button>
+          </Tooltip>
           <VideoDeleteIconButton
             onClick={onDelete}
             title="删除视频"
             ariaLabel="删除视频"
           />
         </div>
-        <label className="admin-video-card__select" title={selected ? "取消选择" : "选择视频"}>
-          <input
-            className="admin-video-card__select-input"
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelect}
-            aria-label={selected ? `取消选择「${video.title}」` : `选择「${video.title}」`}
-          />
-          <span
-            className={`admin-video-card__select-box${selected ? " is-checked" : ""}`}
-            aria-hidden="true"
-          >
-            {selected && <Check size={12} />}
-          </span>
-        </label>
+        <Tooltip label={selected ? "取消选择" : "选择视频"}>
+          <label className="admin-video-card__select">
+            <input
+              className="admin-video-card__select-input"
+              type="checkbox"
+              checked={selected}
+              onChange={onToggleSelect}
+              aria-label={selected ? `取消选择「${video.title}」` : `选择「${video.title}」`}
+            />
+            <span
+              className={`admin-video-card__select-box${selected ? " is-checked" : ""}`}
+              aria-hidden="true"
+            >
+              {selected && <Check size={12} />}
+            </span>
+          </label>
+        </Tooltip>
       </footer>
     </article>
   );
@@ -1916,22 +1935,24 @@ function VideoTitleCell({ video: v }: { video: api.AdminVideo }) {
         )}
       </div>
       <div className="admin-video-title-body">
-        <div className="admin-video-title" title={v.title}>{v.title}</div>
+        <Tooltip label={v.title} overflowOnly>
+          <div className="admin-video-title">{v.title}</div>
+        </Tooltip>
         {fileMeta(v) && <div className="admin-video-filemeta">{fileMeta(v)}</div>}
         {(v.tags ?? []).length > 0 && (
           <div className="admin-pills admin-video-title-tags">
             {(v.tags ?? []).map((t) => (
-              <span
-                key={t}
-                className="admin-pill admin-video-tag-source"
-                data-source={v.tagSources?.[t] ?? "unknown"}
-                title={tagAssignmentTitle(v, t)}
-              >
-                <span>{t}</span>
-                {v.tagSources?.[t] && (
-                  <small>{tagAssignmentSourceLabel(v.tagSources[t])}</small>
-                )}
-              </span>
+              <Tooltip key={t} label={tagAssignmentTitle(v, t)}>
+                <span
+                  className="admin-pill admin-video-tag-source"
+                  data-source={v.tagSources?.[t] ?? "unknown"}
+                >
+                  <span>{t}</span>
+                  {v.tagSources?.[t] && (
+                    <small>{tagAssignmentSourceLabel(v.tagSources[t])}</small>
+                  )}
+                </span>
+              </Tooltip>
             ))}
           </div>
         )}
@@ -2111,7 +2132,9 @@ function EditVideoModal({
                   checked={selectedTags.includes(tag.label)}
                   onChange={() => setSelectedTags(toggleTag(selectedTags, tag.label))}
                 />
-                <span className="admin-video-tag-option__label" title={tag.label}>{tag.label}</span>
+                <Tooltip label={tag.label} overflowOnly>
+                  <span className="admin-video-tag-option__label">{tag.label}</span>
+                </Tooltip>
               </label>
             ))}
           </div>

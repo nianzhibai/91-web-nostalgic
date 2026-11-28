@@ -45,6 +45,7 @@ import {
   type SettingsDraft,
   type VisualField,
 } from "./settings/configYaml";
+import { Tooltip } from "@/components/Tooltip";
 
 type ConfigDiffModalModule = {
   default: typeof import("./settings/ConfigDiffModal").ConfigDiffModal;
@@ -133,9 +134,11 @@ function ConfigPageMeta({ statusClass, statusText }: ConfigPageMetaProps) {
       <span className="admin-config-meta__separator" aria-hidden="true">
         ·
       </span>
-      <span className={`admin-config-meta__status ${statusClass}`} title={statusText}>
-        {statusText}
-      </span>
+      <Tooltip label={statusText} overflowOnly>
+        <span className={`admin-config-meta__status ${statusClass}`}>
+          {statusText}
+        </span>
+      </Tooltip>
     </p>
   );
 }
@@ -763,38 +766,40 @@ export function SettingsPage() {
           aria-live="polite"
         >
           <span className={`admin-config-actions__status ${statusClass}`}>{statusText}</span>
-          <button
-            type="button"
-            className="admin-config-actions__button"
-            onClick={resetDraft}
-            disabled={controlsDisabled || !dirty}
-            title="还原更改"
-            aria-label="还原更改"
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="submit"
-            className="admin-config-actions__button"
-            disabled={
-              controlsDisabled ||
-              !dirty ||
-              !timeValid ||
-              !timezoneValid ||
-              !generationConcurrencyValid ||
-              Boolean(sourceError)
-            }
-            form={activeTab === "source" ? "config-source-form" : "config-visual-form"}
-            title="预览并保存配置"
-            aria-label="预览并保存配置"
-          >
-            {saving ? (
-              <Loader2 size={16} className="admin-spin" aria-hidden="true" />
-            ) : (
-              <Check size={16} aria-hidden="true" />
-            )}
-            {dirty && <span className="admin-config-actions__dirty-dot" aria-hidden="true" />}
-          </button>
+          <Tooltip label="还原更改">
+            <button
+              type="button"
+              className="admin-config-actions__button"
+              onClick={resetDraft}
+              disabled={controlsDisabled || !dirty}
+              aria-label="还原更改"
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
+          </Tooltip>
+          <Tooltip label="预览并保存配置">
+            <button
+              type="submit"
+              className="admin-config-actions__button"
+              disabled={
+                controlsDisabled ||
+                !dirty ||
+                !timeValid ||
+                !timezoneValid ||
+                !generationConcurrencyValid ||
+                Boolean(sourceError)
+              }
+              form={activeTab === "source" ? "config-source-form" : "config-visual-form"}
+              aria-label="预览并保存配置"
+            >
+              {saving ? (
+                <Loader2 size={16} className="admin-spin" aria-hidden="true" />
+              ) : (
+                <Check size={16} aria-hidden="true" />
+              )}
+              {dirty && <span className="admin-config-actions__dirty-dot" aria-hidden="true" />}
+            </button>
+          </Tooltip>
         </div>
       </div>
 

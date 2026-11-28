@@ -1247,7 +1247,7 @@ test("drive skip directory tree uses persistent visibility icons without extra a
   assert.match(skipDirsPanelSource, /aria-pressed=\{isSelected\}/);
   assert.match(skipDirsPanelSource, /onClick=\{\(\) => onToggle\(id\)\}/);
   assert.match(skipDirsPanelSource, /aria-label=\{visibilityLabel\}/);
-  assert.match(skipDirsPanelSource, /title=\{ancestorSkipped \?/);
+  assert.match(skipDirsPanelSource, /<Tooltip label=\{ancestorSkipped \?/);
   assert.doesNotMatch(skipDirsPanelSource, /Trash2|Edit3|FolderPlus|onDoubleClick/);
   assert.match(
     adminCss,
@@ -1330,6 +1330,6 @@ test("drive cards label fingerprint count as video fingerprint count", () => {
 
 test("drive generation parallelism offers a plain default and explains it in the tooltip", () => {
   assert.match(driveComponentsSource, /\{ value: "0", label: "默认" \}/);
-  assert.match(driveComponentsSource, /title="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效"/);
+  assert.match(driveComponentsSource, /<Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">/);
   assert.doesNotMatch(driveComponentsSource, /LOCAL_GENERATION_KINDS/);
 });

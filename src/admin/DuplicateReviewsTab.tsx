@@ -12,6 +12,7 @@ import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminPaginationSync } from "./useAdminPaginationSync";
 import { useAdminResource } from "./useAdminResource";
 import { buildVideoSourceNameMap } from "./videoSourceNames";
+import { Tooltip } from "@/components/Tooltip";
 
 const REVIEWS_PAGE_SIZE = 10;
 
@@ -299,23 +300,28 @@ function ReviewVideoSide({
         </div>
         <div className="admin-review-side__body">
           <div className="admin-review-side__title-row">
-            <strong className="admin-review-side__title" title={video.title}>
-              {video.title}
-            </strong>
-            <Link
-              className="admin-review-side__play"
-              to={`/video/${encodeURIComponent(video.id)}`}
-              target="_blank"
-              rel="noreferrer"
-              title="打开播放页对比"
-              aria-label={`打开「${video.title}」播放页`}
-            >
-              <ExternalLink size={14} aria-hidden="true" />
-            </Link>
+            <Tooltip label={video.title} overflowOnly>
+              <strong className="admin-review-side__title">
+                {video.title}
+              </strong>
+            </Tooltip>
+            <Tooltip label="打开播放页对比">
+              <Link
+                className="admin-review-side__play"
+                to={`/video/${encodeURIComponent(video.id)}`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`打开「${video.title}」播放页`}
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+              </Link>
+            </Tooltip>
           </div>
-          <div className="admin-review-side__filename" title={video.fileName}>
-            {video.fileName}
-          </div>
+          <Tooltip label={video.fileName} overflowOnly>
+            <div className="admin-review-side__filename">
+              {video.fileName}
+            </div>
+          </Tooltip>
           <div className="admin-review-side__meta">
             <span>{driveName}</span>
             <span>{formatDuration(video.durationSeconds)}</span>

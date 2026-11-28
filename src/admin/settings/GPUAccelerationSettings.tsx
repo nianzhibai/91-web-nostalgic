@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { SettingsRow } from "./SettingsSection";
+import { Tooltip } from "@/components/Tooltip";
 
 type Props = {
   enabled: boolean;
@@ -83,15 +84,16 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
         label={
           <span className="admin-config-gpu__label">
             <span id="generation-gpu-label">硬件加速</span>
-            <span
-              id="generation-gpu-detail"
-              className="admin-config-gpu__detail"
-              role="status"
-              aria-live="polite"
-              title={checking ? undefined : gpuName || undefined}
-            >
-              {checking ? "检测中" : shortGPUName(gpuName)}
-            </span>
+            <Tooltip label={checking ? undefined : gpuName || undefined}>
+              <span
+                id="generation-gpu-detail"
+                className="admin-config-gpu__detail"
+                role="status"
+                aria-live="polite"
+              >
+                {checking ? "检测中" : shortGPUName(gpuName)}
+              </span>
+            </Tooltip>
           </span>
         }
         layout="inline"

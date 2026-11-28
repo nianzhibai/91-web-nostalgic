@@ -204,7 +204,7 @@ test("mobile user management cards keep identity, metadata, and actions separate
   assert.match(ruleBody(adminControlsCss, ".admin-password-input input"), /padding-right\s*:\s*42px/);
   assert.match(ruleBody(adminControlsCss, ".admin-password-input__toggle"), /position\s*:\s*absolute/);
   assert.match(usersPageSource, /className="admin-btn admin-btn--small is-danger"/);
-  assert.match(usersPageSource, /className="admin-btn admin-btn--small"[\s\S]*?title="解除封禁"[\s\S]*?>\s*解除封禁\s*<\/button>/);
+  assert.match(usersPageSource, /className="admin-btn admin-btn--small"\s*onClick=\{\(\) => setUnbanIPConfirm\(ip\.ip\)\}\s*>\s*解除封禁\s*<\/button>/);
   assert.doesNotMatch(usersPageSource, /className="admin-btn admin-btn--small is-primary"[\s\S]*?解除封禁/);
   assert.doesNotMatch(usersPageSource, /<CheckCircle size=\{14\} \/> 解除封禁/);
   assert.match(ruleBody(adminCss, ".admin-users-toolbar"), /display\s*:\s*flex/);
@@ -1161,7 +1161,7 @@ test("mobile video cards keep metadata and actions within the viewport", () => {
   assert.match(titleText, /-webkit-line-clamp\s*:\s*2/);
   assert.match(titleText, /overflow-wrap\s*:\s*anywhere/);
   assert.match(videosPageSource, /loading="lazy"\s+decoding="async"/);
-  assert.match(videosPageSource, /className="admin-video-title" title=\{v\.title\}/);
+  assert.match(videosPageSource, /<Tooltip label=\{v\.title\} overflowOnly>\s*<div className="admin-video-title">/);
   assert.match(pills, /display\s*:\s*flex/);
   assert.doesNotMatch(videosPageSource, /admin-video-filemeta-pill is-category/);
   assert.doesNotMatch(css, /admin-video-card-category/);

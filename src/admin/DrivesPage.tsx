@@ -54,6 +54,7 @@ import { useAdminRouteActive } from "./AdminRouteCache";
 import { useDriveDetailData } from "./drive/useDriveDetailData";
 import { useDriveListData } from "./drive/useDriveListData";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
+import { Tooltip } from "@/components/Tooltip";
 
 const DRIVE_BUSY_MESSAGE = "当前存储有正在进行的任务，请稍后重试";
 const MAINTENANCE_BUSY_MESSAGE = "当前有全量扫描任务正在进行，请稍后重试";
@@ -450,14 +451,15 @@ export function DrivesPage() {
     return (
       <section className="admin-page admin-drives-page">
         <header className="admin-drive-detail__header-bar">
-          <button
-            type="button"
-            className="admin-drive-detail__back-btn"
-            onClick={() => closeDriveDetail({ replace: true })}
-            title="返回网盘列表"
-          >
-            <ArrowLeft size={16} />
-          </button>
+          <Tooltip label="返回网盘列表">
+            <button
+              type="button"
+              className="admin-drive-detail__back-btn"
+              onClick={() => closeDriveDetail({ replace: true })}
+            >
+              <ArrowLeft size={16} />
+            </button>
+          </Tooltip>
           <div className="admin-drive-detail__title-wrap">
             <h1 className="admin-drive-detail__title">{d.name || d.id}</h1>
           </div>
@@ -497,12 +499,8 @@ export function DrivesPage() {
 
               <div className="admin-detail-actions">
                 <div className="admin-task-controls" aria-label="当前网盘任务控制">
-                  <button
-                    type="button"
-                    className="admin-btn"
-                    onClick={() => handleRescan(d)}
-                    aria-disabled={maintenanceBusy || isDriveBusy(d) || !!scanningDriveIds[d.id]}
-                    title={
+                  <Tooltip
+                    label={
                       maintenanceBusy
                         ? maintenanceBusyText(maintenanceStatus) || MAINTENANCE_BUSY_MESSAGE
                         : isDriveBusy(d) || scanningDriveIds[d.id]
@@ -510,17 +508,25 @@ export function DrivesPage() {
                         : undefined
                     }
                   >
-                    {scanningDriveIds[d.id] ? "触发中..." : "开始扫盘"}
-                  </button>
-                  <button
-                    type="button"
-                    className="admin-btn"
-                    onClick={() => handleStopDriveTasks(d)}
-                    disabled={!!stoppingDriveId}
-                    title="停止此网盘当前的扫描、封面、预览视频和视频指纹生成任务。"
-                  >
-                    {stoppingDriveId === d.id ? "停止中..." : "停止任务"}
-                  </button>
+                    <button
+                      type="button"
+                      className="admin-btn"
+                      onClick={() => handleRescan(d)}
+                      aria-disabled={maintenanceBusy || isDriveBusy(d) || !!scanningDriveIds[d.id]}
+                    >
+                      {scanningDriveIds[d.id] ? "触发中..." : "开始扫盘"}
+                    </button>
+                  </Tooltip>
+                  <Tooltip label="停止此网盘当前的扫描、封面、预览视频和视频指纹生成任务。">
+                    <button
+                      type="button"
+                      className="admin-btn"
+                      onClick={() => handleStopDriveTasks(d)}
+                      disabled={!!stoppingDriveId}
+                    >
+                      {stoppingDriveId === d.id ? "停止中..." : "停止任务"}
+                    </button>
+                  </Tooltip>
                 </div>
                 <button
                   type="button"
@@ -621,26 +627,28 @@ export function DrivesPage() {
       <AdminPageActions>
         <div className="admin-page__actions admin-drive-list-actions">
           <div className="admin-task-controls" aria-label="所有网盘任务控制">
-            <button
-              type="button"
-              className="admin-btn"
-              onClick={handleScanAll}
-              disabled={scanningAll}
-              title={maintenanceBusyText(maintenanceStatus) || "扫描已配置的存储、处理新视频并执行视频去重"}
-            >
-              <Search size="1em" aria-hidden="true" />
-              {scanAllButtonText(maintenanceStatus, scanningAll)}
-            </button>
-            <button
-              type="button"
-              className="admin-btn"
-              onClick={handleStopAllTasks}
-              disabled={stoppingAll}
-              title="停止所有存储当前的扫描、封面、预览视频和视频指纹生成任务"
-            >
-              <Ban size="1em" aria-hidden="true" />
-              {stoppingAll ? "停止中..." : "停止所有任务"}
-            </button>
+            <Tooltip label={maintenanceBusyText(maintenanceStatus) || "扫描已配置的存储、处理新视频并执行视频去重"}>
+              <button
+                type="button"
+                className="admin-btn"
+                onClick={handleScanAll}
+                disabled={scanningAll}
+              >
+                <Search size="1em" aria-hidden="true" />
+                {scanAllButtonText(maintenanceStatus, scanningAll)}
+              </button>
+            </Tooltip>
+            <Tooltip label="停止所有存储当前的扫描、封面、预览视频和视频指纹生成任务">
+              <button
+                type="button"
+                className="admin-btn"
+                onClick={handleStopAllTasks}
+                disabled={stoppingAll}
+              >
+                <Ban size="1em" aria-hidden="true" />
+                {stoppingAll ? "停止中..." : "停止所有任务"}
+              </button>
+            </Tooltip>
           </div>
         </div>
       </AdminPageActions>

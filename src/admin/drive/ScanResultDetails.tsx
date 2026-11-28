@@ -2,6 +2,7 @@ import { CircleCheck, CircleSlash, CircleX, SkipForward, TriangleAlert } from "l
 import type { ScanOutcome, ScanResult } from "../api";
 import { ScanResultIcon } from "../icons/ScanResultIcon";
 import { scanOutcomeLabels, scanResultMetrics } from "./scanResults";
+import { Tooltip } from "@/components/Tooltip";
 
 const outcomeIcons = {
   succeeded: CircleCheck,
@@ -45,13 +46,14 @@ export function ScanResultDetails({
               {scanOutcomeLabels[result.state]}
             </span>
             {validFinishedAt && (
-              <time
-                dateTime={result.finishedAt}
-                title={`结束时间：${validFinishedAt.toLocaleString("zh-CN", { hour12: false })}`}
-                aria-label={`结束时间：${validFinishedAt.toLocaleString("zh-CN", { hour12: false })}`}
-              >
-                {timeFormatter.format(validFinishedAt)}
-              </time>
+              <Tooltip label={`结束时间：${validFinishedAt.toLocaleString("zh-CN", { hour12: false })}`}>
+                <time
+                  dateTime={result.finishedAt}
+                  aria-label={`结束时间：${validFinishedAt.toLocaleString("zh-CN", { hour12: false })}`}
+                >
+                  {timeFormatter.format(validFinishedAt)}
+                </time>
+              </Tooltip>
             )}
           </div>
         )}

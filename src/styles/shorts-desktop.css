@@ -17,12 +17,45 @@
   display: none;
 }
 
-.shorts-action-tooltip {
-  display: contents;
+/* 播放器提示始终压在视频画面上，所以不随站点主题变化，统一用深色。
+   顶部按钮只在窄布局出现，所以这套外观不放进桌面媒体查询。 */
+.tooltip-content.shorts-tooltip {
+  position: relative;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #252632;
+  color: #fff;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 12px rgb(0 0 0 / 26%));
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  font-weight: var(--weight-regular);
+  line-height: 20px;
+  white-space: nowrap;
 }
 
-.shorts-action-tooltip__content {
-  display: none;
+.shorts-tooltip .tooltip-content__shortcut {
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  color: #252632;
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+}
+
+/* 右侧操作栏的提示在按钮左边；尖角高度控制在直边范围内（36px - 2 * 10px = 16px），
+   并向内重叠 1px 避免高分屏出现接缝，用外层 drop-shadow 统一投影。 */
+.shorts-tooltip[data-side="left"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 1px);
+  width: 7px;
+  height: 16px;
+  translate: 0 -50%;
+  background: inherit;
+  clip-path: path("M0 0H1C1 3.2 2.4 4.5 4.4 6C6 7.2 6.5 7.4 6.5 8C6.5 8.6 6 8.8 4.4 10C2.4 11.5 1 12.8 1 16H0Z");
 }
 
 .shorts-desktop-sidebar .shorts-header__tabs {
@@ -296,68 +329,9 @@
     pointer-events: none;
   }
 
-  .shorts-slide__actions > .shorts-action-tooltip {
-    display: block;
-    position: relative;
+  /* 操作栏本身不接收指针，只让其中的按钮和徽章可点。 */
+  .shorts-slide__actions > * {
     pointer-events: auto;
-  }
-
-  .shorts-action-tooltip__content:not([hidden]) {
-    position: absolute;
-    top: var(--shorts-tooltip-anchor, 50%);
-    right: calc(100% + 8px);
-    transform: translateY(-50%);
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    width: max-content;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 12px;
-    background: #252632;
-    color: #fff;
-    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-    font-size: 12px;
-    font-weight: var(--weight-regular);
-    line-height: 20px;
-    text-shadow: none;
-    white-space: nowrap;
-  }
-
-  .shorts-action-tooltip__content[data-has-shortcut="true"] {
-    line-height: 26px;
-  }
-
-  .shorts-action-tooltip__content::after {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 100%;
-    width: 8px;
-  }
-
-  .shorts-action-tooltip__arrow {
-    position: absolute;
-    right: -7px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #252632;
-  }
-
-  .shorts-action-tooltip__content kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    margin: 0 5px;
-    border: 1px solid #fff;
-    border-radius: 6px;
-    background: #fff;
-    color: #252632;
-    font: inherit;
-    font-size: 13px;
-    font-weight: var(--weight-medium);
-    line-height: 21px;
   }
 
   .shorts-drive-badge {
@@ -570,59 +544,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .shorts-control-tooltip {
-    position: relative;
+  .shorts-slide__control-settings > button {
     flex-shrink: 0;
-  }
-
-  .shorts-control-tooltip__content:not([hidden]) {
-    position: absolute;
-    bottom: calc(100% + 5px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: max-content;
-    min-height: 38px;
-    padding: 10px;
-    border-radius: 12px;
-    background: #252632;
-    color: #fff;
-    font-size: 12px;
-    font-weight: var(--weight-regular);
-    line-height: 18px;
-    white-space: nowrap;
-  }
-
-  .shorts-control-tooltip__content::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    height: 5px;
-  }
-
-  .shorts-control-tooltip[data-align="end"] .shorts-control-tooltip__content {
-    left: auto;
-    right: 0;
-    transform: none;
-  }
-
-  .shorts-control-tooltip__content kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    margin: 0 5px;
-    padding: 0 3px;
-    border-radius: 6px;
-    background: #fff;
-    color: #252632;
-    font: inherit;
-    font-size: 13px;
-    font-weight: var(--weight-medium);
   }
 
   .shorts-slide__control-settings {
