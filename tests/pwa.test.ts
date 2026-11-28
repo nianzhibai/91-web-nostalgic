@@ -4,14 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import {
   consumeStandaloneResumeTarget,
-  getPwaInstallSnapshot,
   initializePwaEnvironment,
-  isIOSSafariBrowser,
   rememberStandaloneRoute,
-  resetPwaStateForTests,
-  subscribePwaInstallState,
-  triggerPwaInstallPrompt,
-  type BeforeInstallPromptEvent,
 } from "../src/lib/pwa";
 import { bindVideoMediaSession } from "../src/lib/mediaSession";
 import { bindPlaybackWakeLock } from "../src/lib/wakeLock";
@@ -73,77 +67,15 @@ test("theme tokens and standalone stylesheets handle color-scheme and light stat
   assert.match(baseCss, /html\[data-display-mode="standalone"\]/);
 });
 
-test("initializePwaEnvironment tracks display-mode, beforeinstallprompt and appinstalled", async (t) => {
-  resetPwaStateForTests();
-  t.after(resetPwaStateForTests);
-
+test("initializePwaEnvironment syncs data-display-mode without intercepting browser install prompts", (t) => {
   const cleanup = initializePwaEnvironment(window, document);
   t.after(cleanup);
 
   assert.equal(document.documentElement.getAttribute("data-display-mode"), "browser");
-  assert.equal(getPwaInstallSnapshot().action, "none");
 
-  let notifications = 0;
-  const unsub = subscribePwaInstallState(() => {
-    notifications += 1;
-  });
-  t.after(unsub);
-
-  let prompted = false;
-  const event = new Event("beforeinstallprompt", { cancelable: true }) as BeforeInstallPromptEvent;
-  event.prompt = async () => {
-    prompted = true;
-  };
-  Object.defineProperty(event, "userChoice", {
-    value: Promise.resolve({ outcome: "accepted", platform: "web" }),
-  });
-
+  const event = new Event("beforeinstallprompt", { cancelable: true });
   window.dispatchEvent(event);
-  assert.equal(event.defaultPrevented, true);
-  assert.equal(getPwaInstallSnapshot().action, "prompt");
-  assert.ok(notifications >= 1);
-
-  const outcome = await triggerPwaInstallPrompt();
-  assert.equal(prompted, true);
-  assert.equal(outcome, "accepted");
-  assert.equal(getPwaInstallSnapshot().action, "none");
-});
-
-test("isIOSSafariBrowser detects Safari on iOS and excludes third-party shells and standalone", () => {
-  const browserWindow = {
-    matchMedia: () => ({ matches: false }) as unknown as MediaQueryList,
-  } as unknown as Window;
-
-  assert.equal(
-    isIOSSafariBrowser(browserWindow, {
-      userAgent:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-      platform: "iPhone",
-      maxTouchPoints: 5,
-    } as Navigator & { standalone?: boolean }),
-    true
-  );
-
-  assert.equal(
-    isIOSSafariBrowser(browserWindow, {
-      userAgent:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1",
-      platform: "iPhone",
-      maxTouchPoints: 5,
-    } as Navigator & { standalone?: boolean }),
-    false
-  );
-
-  assert.equal(
-    isIOSSafariBrowser(browserWindow, {
-      userAgent:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-      platform: "iPhone",
-      maxTouchPoints: 5,
-      standalone: true,
-    } as Navigator & { standalone?: boolean }),
-    false
-  );
+  assert.equal(event.defaultPrevented, false);
 });
 
 test("standalone cold launch offers a one-time resume target within the 30-minute window", () => {
