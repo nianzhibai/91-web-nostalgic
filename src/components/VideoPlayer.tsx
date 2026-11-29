@@ -6,6 +6,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
 import Artplayer, { type Option, type SettingOption } from "artplayer";
 import {
   calculateFullscreenSubtitleBottom,
@@ -315,6 +316,17 @@ export function VideoPlayer({
   }
 
   const recoveryModes = sourceState?.error?.recoveryModes ?? [];
+  const processingShown = Boolean(sourceState?.processing) && !playerError;
+  const overlayState = playerError ? "error" : processingShown ? "processing" : null;
+
+  // The player surface styles its own chrome (controls, loading) per overlay.
+  useEffect(() => {
+    if (!overlayHost || !overlayState) return;
+    overlayHost.dataset.overlay = overlayState;
+    return () => {
+      delete overlayHost.dataset.overlay;
+    };
+  }, [overlayHost, overlayState]);
 
   return (
     <div className="video-player">
@@ -322,27 +334,38 @@ export function VideoPlayer({
 
       {overlayHost && createPortal(
         <>
-          {sourceState?.processing && !playerError && (
+          {processingShown && (
             <div className="video-player__processing" role="status" aria-live="polite">
-              {sourceState.notice || "视频正在转码，完成后将自动播放"}
+              <div className="video-player__processing-body">
+                <LoaderCircle className="video-player__processing-icon" aria-hidden="true" />
+                <span>{sourceState?.notice || "视频正在转码，完成后将自动播放"}</span>
+              </div>
             </div>
           )}
 
           {playerError && (
             <div className="video-player__error" role="alert">
-              <div className="video-player__error-title">{playerError.title}</div>
-              <div className="video-player__error-message">{playerError.message}</div>
-              <div className="video-player__error-actions">
-                <button type="button" onClick={retryPlayback}>
-                  {sourceState?.error ? "重新获取" : "重试"}
-                </button>
-                {recoveryModes.map((mode) => (
-                  <button key={mode} type="button" onClick={() => {
-                    if (artRef.current) selectPlaybackMode(artRef.current.video, mode);
-                  }}>
-                    {mode === "original" ? "尝试原画播放" : "切换兼容播放"}
+              <div className="video-player__error-body">
+                <div className="video-player__error-heading">
+                  <span className="video-player__error-icon" aria-hidden="true">
+                    <CircleAlert />
+                  </span>
+                  <div className="video-player__error-title">{playerError.title}</div>
+                </div>
+                <div className="video-player__error-message">{playerError.message}</div>
+                <div className="video-player__error-actions">
+                  <button type="button" onClick={retryPlayback}>
+                    <RotateCw aria-hidden="true" />
+                    {sourceState?.error ? "重新获取" : "重试"}
                   </button>
-                ))}
+                  {recoveryModes.map((mode) => (
+                    <button key={mode} type="button" onClick={() => {
+                      if (artRef.current) selectPlaybackMode(artRef.current.video, mode);
+                    }}>
+                      {mode === "original" ? "尝试原画播放" : "切换兼容播放"}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}

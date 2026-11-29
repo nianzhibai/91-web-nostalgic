@@ -765,7 +765,7 @@ test("missing cloud source offers reacquisition instead of switching to an unava
     const view = render(createElement(VideoPlayer, { src: original.url, playbackUrl: "/api/video/one/playback", title: "Example", poster: "" }));
     await settle();
     const alert = view.getByRole("alert");
-    assert.match(alert.textContent ?? "", /原画播放暂不可用，联通网盘暂未提供/);
+    assert.equal(alert.querySelector(".video-player__error-message")?.textContent, "联通网盘暂未提供该视频的兼容播放源");
     assert.equal(view.queryByRole("button", { name: "切换兼容播放" }), null);
     assert.equal(view.queryByRole("button", { name: "尝试原画播放" }), null);
     await act(async () => { view.getByRole("button", { name: "重新获取" }).click(); });
@@ -811,7 +811,7 @@ test("a failed automatic fallback does not offer the last attached original or t
   await settle();
   assert.equal(urls.at(-1)?.searchParams.get("source"), "cloud");
   assert.equal(urls.at(-1)?.searchParams.get("refresh"), "1");
-  assert.match(view.getByRole("alert").textContent ?? "", /原画播放暂不可用，联通网盘暂未提供/);
+  assert.equal(view.getByRole("alert").querySelector(".video-player__error-message")?.textContent, "联通网盘暂未提供该视频的兼容播放源");
 });
 
 test("playback submenu follows the active source while automatic recovery stays internal", async () => {

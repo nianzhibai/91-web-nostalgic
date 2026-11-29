@@ -432,20 +432,13 @@ export function attachVideoSource(
         if (!recoveryModes.includes(mode)) recoveryModes.push(mode);
       }
     }
-    const original = controller.state.sources.find((item) => item.kind === "original");
     if (reason === "unsupported" && source?.kind === "original" &&
         !controller.state.sources.some((item) => item.kind === "transcoded")) {
       message = "浏览器无法播放当前视频";
     }
-    if (controller.state.mode === "auto" && source?.kind === "transcoded" &&
-        !stopsRecovery(reason) && original && (failed.has(original.id) || nativeUnsupported(original))) {
-      message = `原画播放暂不可用，${message}`;
-    }
-    if (controller.state.mode === "auto" && source?.kind === "original" && !stopsRecovery(reason)) {
-      const cloud = controller.state.sources.find((item) => item.kind === "transcoded" &&
-        (["processing", "unavailable"].includes(item.status) || failed.has(item.id)));
-      if (cloud) message = `${message}；${cloud.message || "兼容播放暂不可用"}`;
-    }
+    // The message carries only the decisive failure. The overlay title already
+    // says the video has no playable source, and recoveryModes offer the
+    // remaining alternatives, so other sources' states are not appended.
     controller.state.loading = false;
     controller.state.processing = false;
     controller.state.error = { sourceID: source?.id ?? null, reason, message, recoveryModes };

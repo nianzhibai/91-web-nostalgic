@@ -43,6 +43,8 @@
   --art-control-height: 44px;
   --art-control-icon-size: 32px;
   --art-bottom-height: 112px;
+  /* Space the state overlays keep clear for the progress bar and controls. */
+  --video-player-chrome-reserve: calc(var(--art-control-height) + 24px);
   --art-widget-background: rgba(8, 9, 13, 0.86);
   --art-tip-background: rgba(8, 9, 13, 0.78);
 }
@@ -380,8 +382,9 @@
 /*
  * React overlays are portalled into ArtPlayer's player element so they follow
  * it into fullscreen. Inside it they must clear ArtPlayer's own layers:
- * the preview sits above the controls (60), the cards above loading (70) and
- * notices (80) but below the settings panel (90).
+ * the seek preview sits above the controls (60); the error and processing
+ * layers cover the picture above the mask (50) but below the bottom bar, so
+ * the controls stay on top and reachable.
  */
 .video-player__error,
 .video-player__processing,
@@ -391,89 +394,273 @@
   text-shadow: none;
 }
 
-.video-player__error,
-.video-player__processing {
-  z-index: 85;
-}
-
 .video-player__seek-preview {
   z-index: 65;
 }
 
-.video-player__error button {
-  min-height: 30px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 0 12px;
-  background: var(--video-player-progress);
-  color: #fff;
-  font-size: var(--font-sm);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
-}
-
-.video-player__error button + button {
-  background: rgba(255, 255, 255, 0.13);
-  color: rgba(255, 255, 255, 0.92);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .video-player__error button:hover {
-    filter: brightness(1.08);
-  }
-}
-
-.video-player__error {
-  left: 50%;
-  top: 50%;
-  width: min(320px, calc(100% - 32px));
-  padding: 16px;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(8, 9, 13, 0.86);
+/* Frosted state layer: replaces the picture rather than floating a card on it. */
+.video-player__error,
+.video-player__processing {
+  inset: 0;
+  z-index: 55;
+  /* The layer itself is the query container, so its children adapt to the
+     space left above the bottom bar without containing ArtPlayer. */
+  container-type: size;
+  display: grid;
+  place-items: center;
+  padding: 12px 16px var(--video-player-chrome-reserve);
+  background: rgba(8, 9, 13, 0.64);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
   color: #fff;
   text-align: center;
-  transform: translate(-50%, -50%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
-}
-
-.video-player__error-title {
-  margin-bottom: 6px;
-  font-size: var(--font-lg);
-  font-weight: var(--weight-bold);
+  animation: video-player-overlay-in var(--duration-normal) var(--ease-out);
 }
 
 .video-player__processing {
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(360px, calc(100% - 40px));
-  padding: 18px;
-  border-radius: var(--radius-md);
-  background: rgba(8, 9, 13, 0.86);
-  color: #fff;
-  font-size: var(--font-md);
-  line-height: 1.6;
-  text-align: center;
   pointer-events: none;
 }
 
-.video-player__error-message {
-  color: rgba(255, 255, 255, 0.76);
+/* ArtPlayer fills every svg in the player (injected at runtime, so match its
+   scope to win); these icons are stroke-drawn. */
+.art-video-player .video-player__error svg,
+.art-video-player .video-player__processing svg {
+  fill: none;
+}
+
+.video-player__error-body,
+.video-player__processing-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 340px;
+  animation: video-player-overlay-body-in var(--duration-slow) var(--ease-out);
+}
+
+.video-player__error-heading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.video-player__error-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  color: var(--video-player-progress);
+}
+
+.video-player__error-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.video-player__error-title {
   font-size: var(--font-md);
-  line-height: 1.55;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+}
+
+.video-player__error-message {
+  display: -webkit-box;
+  margin-top: 6px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--font-base);
+  line-height: var(--line-normal);
+  text-wrap: pretty;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .video-player__error-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.video-player__error button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--video-player-progress);
+  color: #fff;
+  font: inherit;
+  font-size: var(--font-base);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    filter var(--transition-fast),
+    transform var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.video-player__error button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.video-player__error button + button {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .video-player__error button:hover {
+    filter: brightness(1.1);
+  }
+
+  .video-player__error button + button:hover {
+    background: rgba(255, 255, 255, 0.2);
+    filter: none;
+  }
+}
+
+.video-player__error button:active {
+  transform: scale(0.97);
+}
+
+.video-player__error button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.video-player__processing-body {
   gap: 10px;
-  margin-top: 14px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: var(--font-base);
+  line-height: var(--line-normal);
+  text-wrap: pretty;
+}
+
+.video-player__processing-icon {
+  width: 22px;
+  height: 22px;
+  color: rgba(255, 255, 255, 0.9);
+  animation: video-player-overlay-spin 0.9s linear infinite;
+}
+
+/* Short players (phone portrait): keep the action, trim the explanation. */
+@container (max-height: 150px) {
+  .video-player__error-message {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+@container (max-height: 104px) {
+  .video-player__error-message {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+
+@container (max-height: 72px) {
+  .video-player__error-message {
+    display: none;
+  }
+}
+
+/* Roomy players (desktop, fullscreen): a stacked, more expressive layout. */
+@container (min-height: 200px) and (min-width: 360px) {
+  .video-player__error-heading {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .video-player__error-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--video-player-progress) 16%, transparent);
+  }
+
+  .video-player__error-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .video-player__error-title {
+    font-size: var(--font-lg);
+  }
+
+  .video-player__error-message {
+    margin-top: 8px;
+    font-size: var(--font-md);
+  }
+
+  .video-player__error-actions {
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .video-player__error button {
+    min-height: 38px;
+    padding: 0 18px;
+    font-size: var(--font-md);
+  }
+
+  .video-player__processing-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .video-player__processing-body {
+    gap: 12px;
+    font-size: var(--font-md);
+  }
+}
+
+/* While an overlay owns the picture, ArtPlayer's spinner would duplicate it. */
+.video-player__art.art-video-player[data-overlay] .art-loading {
+  display: none !important;
+}
+
+/* A failed source keeps the bar visible (settings, fullscreen stay usable)
+   but mutes the playback controls that cannot do anything. */
+.video-player__art.art-video-player[data-overlay="error"] .art-bottom {
+  opacity: 1;
+  visibility: visible;
+}
+
+.video-player__art.art-video-player[data-overlay="error"] .art-progress,
+.video-player__art.art-video-player[data-overlay="error"] .art-control-playAndPause,
+.video-player__art.art-video-player[data-overlay="error"] .art-control-time {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+@keyframes video-player-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes video-player-overlay-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes video-player-overlay-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .video-player__art-gesture-hud {
@@ -606,7 +793,6 @@
   top: calc(env(safe-area-inset-top, 0px) + 12px);
 }
 
-:root[data-theme="light"] .video-player__error,
 :root[data-theme="light"] .video-player__seek-preview,
 :root[data-theme="light"] .video-player__gesture-hud {
   border-color: rgba(255, 197, 216, 0.28);

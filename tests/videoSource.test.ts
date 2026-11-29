@@ -381,7 +381,7 @@ test("timing out both sources stops recovery and a manual retry only retries the
   assert.equal(playbackSourceState(env.video)?.error?.sourceID, "cloud");
   assert.equal(playbackSourceState(env.video)?.error?.reason, "timeout");
   assert.deepEqual(playbackSourceState(env.video)?.error?.recoveryModes, []);
-  assert.match(playbackSourceError(env.video)!, /原画播放暂不可用，兼容播放加载超时/);
+  assert.equal(playbackSourceError(env.video), "兼容播放加载超时，请重试或切换播放方式");
   await env.advance(120_000);
   assert.equal(env.urls.length, 2);
   retryVideoSource(env.video);
@@ -398,7 +398,7 @@ test("a missing compatible source reports failure after the original timeout wit
   const env = startupPlayback(t, { cloud: { ...cloud, status: "unavailable", message: "网盘暂未提供兼容播放源" } });
   await env.flush();
   await env.advance(10_000);
-  assert.match(playbackSourceError(env.video)!, /原画播放暂不可用，网盘暂未提供兼容播放源/);
+  assert.equal(playbackSourceError(env.video), "网盘暂未提供兼容播放源");
   await env.advance(120_000);
   assert.equal(env.urls.length, 2);
   assert.equal(FakeHls.instances.length, 0);
@@ -903,7 +903,7 @@ test("unavailable cloud playback records the failed source when the original for
   assert.equal(error?.sourceID, "cloud");
   assert.equal(error?.reason, "unavailable");
   assert.deepEqual(error?.recoveryModes, []);
-  assert.match(error?.message ?? "", /原画播放暂不可用，联通网盘暂未提供/);
+  assert.equal(error?.message, "联通网盘暂未提供该视频的兼容播放源");
   assert.equal(playbackSourceState(video)?.notice, null);
 });
 
