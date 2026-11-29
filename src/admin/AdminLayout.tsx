@@ -138,7 +138,6 @@ function AdminLayoutContent() {
   const [availableUpdate, setAvailableUpdate] = useState<api.UpdateCheck | null>(null);
   useNativeBackHandler(mobileNavigationOpen, () => {
     setMobileNavigationOpen(false);
-    window.requestAnimationFrame(() => mobileNavigationToggleRef.current?.focus());
   }, "menu");
 
   useAdminPageModulePreload(location.pathname);
@@ -429,9 +428,11 @@ function AdminLayoutContent() {
       <button
         type="button"
         className={`admin-mobile-nav-backdrop${mobileNavigationOpen ? " is-visible" : ""}`}
-        onClick={() => {
+        onClick={(event) => {
           setMobileNavigationOpen(false);
-          window.requestAnimationFrame(() => mobileNavigationToggleRef.current?.focus());
+          if (event.detail === 0) {
+            window.requestAnimationFrame(() => mobileNavigationToggleRef.current?.focus());
+          }
         }}
         aria-label="关闭后台菜单"
         aria-hidden={!mobileNavigationOpen}

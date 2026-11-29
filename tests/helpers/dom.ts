@@ -15,8 +15,22 @@ export { act, fireEvent, render, screen, within } from "@testing-library/react/p
 
 /** Opens a tooltip through keyboard focus and returns its text, or null when none opens. */
 export async function readTooltip(trigger: HTMLElement) {
-  await act(async () => { fireEvent.focusIn(trigger); });
-  const text = document.querySelector('[role="tooltip"]')?.textContent ?? null;
-  await act(async () => { fireEvent.focusOut(trigger); });
-  return text;
+  const ownMatches = Object.getOwnPropertyDescriptor(trigger, "matches");
+  const originalMatches = trigger.matches.bind(trigger);
+  Object.defineProperty(trigger, "matches", {
+    configurable: true,
+    value: (selector: string) => selector === ":focus-visible" || originalMatches(selector),
+  });
+  try {
+    await act(async () => { fireEvent.focusIn(trigger); });
+    const text = document.querySelector('[role="tooltip"]')?.textContent ?? null;
+    await act(async () => { fireEvent.focusOut(trigger); });
+    return text;
+  } finally {
+    if (ownMatches) {
+      Object.defineProperty(trigger, "matches", ownMatches);
+    } else {
+      delete (trigger as { matches?: Element["matches"] }).matches;
+    }
+  }
 }

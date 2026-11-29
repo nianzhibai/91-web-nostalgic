@@ -107,7 +107,7 @@ export function Tooltip({
   }, [alongY]);
 
   const shouldSuppress = () =>
-    !hasLabel || (overflowOnly && !isClipped(triggerRef.current));
+    !hasLabel || isTouchOnlyDevice() || (overflowOnly && !isClipped(triggerRef.current));
 
   const tooltip = (
     <RadixTooltip.Root
@@ -115,7 +115,7 @@ export function Tooltip({
       delayDuration={delayDuration}
       onOpenChange={(next) => {
         const trigger = triggerRef.current;
-        const show = next && hasLabel && (!overflowOnly || isClipped(trigger));
+        const show = next && !shouldSuppress();
         if (show && trigger) {
           setAnchorPoint(anchor ? elementPointWithin(trigger, anchor, alongY) : null);
         }
@@ -129,7 +129,9 @@ export function Tooltip({
           if (shouldSuppress()) event.preventDefault();
         }}
         onFocus={(event) => {
-          if (shouldSuppress()) event.preventDefault();
+          if (shouldSuppress() || !isKeyboardFocus(event.target)) {
+            event.preventDefault();
+          }
         }}
       >
         {children}
@@ -158,6 +160,18 @@ export function Tooltip({
   );
   // Outside a TooltipProvider each tooltip keeps its own timing.
   return shared ? tooltip : <TooltipTiming>{tooltip}</TooltipTiming>;
+}
+
+function isTouchOnlyDevice() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: none) and (pointer: coarse)").matches
+  );
+}
+
+function isKeyboardFocus(target: EventTarget | null) {
+  return target instanceof Element && target.matches(":focus-visible");
 }
 
 function elementPointWithin(trigger: HTMLElement, selector: string, alongY: boolean) {

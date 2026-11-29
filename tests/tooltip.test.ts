@@ -129,7 +129,7 @@ async function withLayout(hint: { width: number; height: number }, run: () => Pr
 }
 
 async function openAndReadPosition(trigger: HTMLElement) {
-  await act(async () => { fireEvent.focusIn(trigger); });
+  await act(async () => { trigger.focus(); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   return document.querySelector<HTMLElement>("[data-radix-popper-content-wrapper]")!.style.transform;
 }
@@ -149,4 +149,43 @@ test("anchored tooltips centre on an element inside the trigger", async () => {
     // Icon centre is y=321; a 36px hint centred there starts at 303.
     assert.match(await openAndReadPosition(button), /^translate\([^,]+, 303px\)/);
   });
+});
+
+test("non-keyboard focus does not open a tooltip", async (t) => {
+  renderTrigger({ label: "打开后台菜单" });
+  const trigger = screen.getByRole("button", { name: "目标" });
+  const originalMatches = trigger.matches.bind(trigger);
+  let keyboardFocus = false;
+  t.mock.method(trigger, "matches", (selector: string) =>
+    selector === ":focus-visible" ? keyboardFocus : originalMatches(selector),
+  );
+
+  await act(async () => trigger.focus());
+  assert.equal(screen.queryByRole("tooltip"), null);
+
+  await act(async () => trigger.blur());
+  keyboardFocus = true;
+  await act(async () => trigger.focus());
+  assert.equal(screen.getByRole("tooltip").textContent, "打开后台菜单");
+});
+
+test("touch-only devices suppress tooltips for both focus and pointer input", async (t) => {
+  t.mock.method(window, "matchMedia", (query: string) => Object.assign(new EventTarget(), {
+    matches: query === "(hover: none) and (pointer: coarse)",
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+  }));
+
+  renderTrigger({ label: "打开后台菜单", delayDuration: 0 });
+  const trigger = screen.getByRole("button", { name: "目标" });
+
+  await act(async () => trigger.focus());
+  assert.equal(screen.queryByRole("tooltip"), null);
+
+  await act(async () => trigger.blur());
+  await act(async () => { fireEvent.pointerMove(trigger, { pointerType: "mouse" }); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.equal(screen.queryByRole("tooltip"), null);
 });
