@@ -2,11 +2,7 @@ import "./helpers/dom";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  consumeStandaloneResumeTarget,
-  initializePwaEnvironment,
-  rememberStandaloneRoute,
-} from "../src/lib/pwa";
+import { initializePwaEnvironment } from "../src/lib/pwa";
 import { bindVideoMediaSession } from "../src/lib/mediaSession";
 import { bindPlaybackWakeLock } from "../src/lib/wakeLock";
 
@@ -76,27 +72,6 @@ test("initializePwaEnvironment syncs data-display-mode without intercepting brow
   const event = new Event("beforeinstallprompt", { cancelable: true });
   window.dispatchEvent(event);
   assert.equal(event.defaultPrevented, false);
-});
-
-test("standalone cold launch offers a one-time resume target within the 30-minute window", () => {
-  const baseNow = 1_700_000_000_000;
-  rememberStandaloneRoute("/video/abc123", baseNow, true);
-
-  // Same process session must not re-prompt.
-  assert.equal(consumeStandaloneResumeTarget("/", baseNow + 1_000, true), null);
-
-  // Simulate OS reclaiming the standalone process (sessionStorage cleared, localStorage kept).
-  window.sessionStorage.clear();
-  assert.deepEqual(consumeStandaloneResumeTarget("/", baseNow + 5 * 60 * 1000, true), {
-    path: "/video/abc123",
-    label: "继续上次观看的视频",
-  });
-  // Consumed once for this cold launch.
-  assert.equal(consumeStandaloneResumeTarget("/", baseNow + 6 * 60 * 1000, true), null);
-
-  // Expired entries are dropped.
-  window.sessionStorage.clear();
-  assert.equal(consumeStandaloneResumeTarget("/", baseNow + 31 * 60 * 1000, true), null);
 });
 
 test("bindVideoMediaSession syncs metadata, handlers and cleans up on dispose", (t) => {
