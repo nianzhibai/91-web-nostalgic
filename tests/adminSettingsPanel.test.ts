@@ -113,15 +113,15 @@ test("media generation uses one column on mobile and three columns on desktop", 
   assert.match(mediaSection, /label="生成并发"[\s\S]*?label="预览视频"[\s\S]*?<GPUAccelerationSettings/);
   assert.match(
     adminCss,
-    /#config-preview \.admin-config-section__body\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s
+    /#config-preview \.admin-config-section__body,\s*#config-other \.admin-config-section__body\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s
   );
   assert.match(
     adminCss,
-    /@media \(min-width: 769px\)[\s\S]*?#config-preview \.admin-config-section__body\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/s
+    /@media \(min-width: 769px\)[\s\S]*?#config-preview \.admin-config-section__body,\s*#config-other \.admin-config-section__body\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/s
   );
   assert.match(
     adminCss,
-    /#config-preview \.admin-config-row\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*space-between;/s
+    /#config-preview \.admin-config-row,\s*#config-other \.admin-config-row\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*space-between;/s
   );
 });
 
@@ -190,7 +190,7 @@ test("desktop schedule keeps three-column widths with its switch on the second r
   );
   assert.match(
     adminCss,
-    /@media \(min-width: 769px\)[\s\S]*?#config-automation \.admin-config-section__body,\s*#config-preview \.admin-config-section__body\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/s
+    /@media \(min-width: 769px\)[\s\S]*?#config-automation \.admin-config-section__body,\s*#config-preview \.admin-config-section__body,\s*#config-other \.admin-config-section__body\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/s
   );
   assert.match(
     adminCss,
@@ -480,4 +480,13 @@ test("media settings expose the only global preview generation switch", () => {
   assert.match(pageSource, /id="preview-enabled-toggle"/);
   assert.match(pageSource, /aria-checked=\{draft\.previewEnabled\}/);
   assert.match(pageSource, /updateVisualField\("previewEnabled", !draft\.previewEnabled\)/);
+});
+
+test("other settings expose the global search directory matching switch", () => {
+  assert.match(pageSource, /id: "config-other"/);
+  assert.match(pageSource, /activeSection === "config-other"/);
+  assert.match(pageSource, /id="search-match-directory-toggle"/);
+  assert.match(pageSource, /aria-checked=\{draft\.searchMatchDirectory\}/);
+  assert.match(pageSource, /updateVisualField\("searchMatchDirectory", !draft\.searchMatchDirectory\)/);
+  assert.match(configYamlSource, /\["searchMatchDirectory", "search", "match_directory"\]/);
 });

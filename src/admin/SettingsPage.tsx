@@ -15,6 +15,7 @@ import {
   Loader2,
   Monitor,
   RefreshCw,
+  Settings2,
   SlidersHorizontal,
 } from "lucide-react";
 import { TelegramIcon } from "@/components/icons/TelegramIcon";
@@ -78,7 +79,12 @@ type PendingSave = {
 };
 
 type EditorTab = "visual" | "source";
-type SectionID = "config-automation" | "config-preview" | "config-telegram" | "config-frontend";
+type SectionID =
+  | "config-automation"
+  | "config-preview"
+  | "config-telegram"
+  | "config-frontend"
+  | "config-other";
 
 const NIGHTLY_TIMEZONE_OPTIONS = [
   "Asia/Shanghai",
@@ -120,6 +126,7 @@ const SECTION_META: Array<{
     icon: TelegramIcon,
   },
   { id: "config-frontend", title: "前端配置", icon: Monitor },
+  { id: "config-other", title: "其他配置", icon: Settings2 },
 ];
 
 type ConfigPageMetaProps = {
@@ -745,6 +752,38 @@ export function SettingsPage() {
                 <FrontendSettingsSection />
               )}
               <TelegramSettingsSection active={telegramSelected} disabled={controlsDisabled} draft={draft} onChange={updateVisualField} />
+              {activeSection === "config-other" && (
+                <SettingsSection
+                  id="config-other"
+                  index="05"
+                  icon={<Settings2 size={16} />}
+                  title="其他配置"
+                  description="其他全局功能开关"
+                >
+                  <SettingsRow
+                    label="搜索匹配目录"
+                    labelID="search-match-directory-label"
+                    layout="inline"
+                  >
+                    <div className="admin-config-control admin-config-control--switch">
+                      <button
+                        id="search-match-directory-toggle"
+                        type="button"
+                        className={`toggle-switch ${draft.searchMatchDirectory ? "is-on" : ""}`}
+                        role="switch"
+                        aria-checked={draft.searchMatchDirectory}
+                        aria-labelledby="search-match-directory-label"
+                        disabled={controlsDisabled}
+                        onClick={() =>
+                          updateVisualField("searchMatchDirectory", !draft.searchMatchDirectory)
+                        }
+                      >
+                        <span className="toggle-switch__dot" />
+                      </button>
+                    </div>
+                  </SettingsRow>
+                </SettingsSection>
+              )}
             </form>
           </div>
         </div>

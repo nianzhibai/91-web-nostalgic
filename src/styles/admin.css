@@ -5877,7 +5877,8 @@ body.admin-mobile-nav-open {
   max-width: 100%;
 }
 
-#config-preview .admin-config-section__body {
+#config-preview .admin-config-section__body,
+#config-other .admin-config-section__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -5908,7 +5909,8 @@ body.admin-mobile-nav-open {
   white-space: nowrap;
 }
 
-#config-preview .admin-config-row {
+#config-preview .admin-config-row,
+#config-other .admin-config-row {
   display: flex;
   flex-wrap: wrap;
   align-content: center;
@@ -5924,7 +5926,8 @@ body.admin-mobile-nav-open {
   }
 
   #config-automation .admin-config-section__body,
-  #config-preview .admin-config-section__body {
+  #config-preview .admin-config-section__body,
+  #config-other .admin-config-section__body {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

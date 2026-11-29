@@ -150,7 +150,7 @@ test("home and list pages load the shared tag cloud independently from video res
   const searchForm = ruleBody(searchCss, ".search-panel__form");
   const searchInput = ruleBody(searchCss, ".search-panel__input");
   const searchSubmit = ruleBody(searchCss, ".search-panel__submit");
-  assert.match(searchPanelSource, /placeholder = "搜索视频标题、作者或目录"/);
+  assert.match(searchPanelSource, /placeholder = "搜索视频标题、作者或文件名"/);
   assert.match(searchPanelSource, /placeholder=\{placeholder\}/);
   assert.doesNotMatch(searchPanelSource, /搜索视频标题或作者\.\.\./);
   assert.doesNotMatch(searchPanelSource, /SEARCH_DEBOUNCE_MS|window\.setTimeout/);

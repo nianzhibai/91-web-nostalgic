@@ -17,6 +17,7 @@ import {
 export type SettingsDraft = TelegramDraft & {
   useGPU: boolean;
   previewEnabled: boolean;
+  searchMatchDirectory: boolean;
   nightlyDisabled: boolean;
   nightlyStartTime: string;
   nightlyTimezone: string;
@@ -29,6 +30,7 @@ export const DEFAULT_DRAFT: SettingsDraft = {
   ...TELEGRAM_DEFAULTS,
   useGPU: false,
   previewEnabled: true,
+  searchMatchDirectory: false,
   nightlyDisabled: false,
   nightlyStartTime: "01:00",
   nightlyTimezone: "Asia/Shanghai",
@@ -141,6 +143,23 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     }
     previewEnabled = configuredPreviewEnabled;
   }
+  const searchNode = document.get("search", true);
+  if (
+    searchNode !== undefined &&
+    searchNode !== null &&
+    !isMap(searchNode) &&
+    !(isScalar(searchNode) && searchNode.value === null)
+  ) {
+    throw new Error("search 必须是映射对象");
+  }
+  const configuredMatchDirectory = document.getIn(["search", "match_directory"]);
+  let searchMatchDirectory = DEFAULT_DRAFT.searchMatchDirectory;
+  if (configuredMatchDirectory !== undefined && configuredMatchDirectory !== null) {
+    if (typeof configuredMatchDirectory !== "boolean") {
+      throw new Error("search.match_directory 必须是布尔值");
+    }
+    searchMatchDirectory = configuredMatchDirectory;
+  }
   const generationNode = document.get("generation", true);
   if (
     generationNode !== undefined &&
@@ -176,6 +195,7 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     ...telegramDraftFromDocument(document),
     useGPU,
     previewEnabled,
+    searchMatchDirectory,
     nightlyDisabled,
     nightlyStartTime,
     nightlyTimezone,
@@ -516,6 +536,7 @@ function applySourceEdits(source: string, edits: readonly SourceEdit[]) {
 const SECTION_FIELDS = [
   ["useGPU", "generation", "use_gpu"],
   ["previewEnabled", "preview", "enabled"],
+  ["searchMatchDirectory", "search", "match_directory"],
   ["nightlyDisabled", "nightly", "disabled"],
   ["nightlyStartTime", "nightly", "start_time"],
   ["nightlyTimezone", "nightly", "timezone"],
@@ -555,6 +576,9 @@ export function changedVisualFields(saved: SettingsDraft, draft: SettingsDraft) 
   }
   if (saved.previewEnabled !== draft.previewEnabled) {
     fields.add("previewEnabled");
+  }
+  if (saved.searchMatchDirectory !== draft.searchMatchDirectory) {
+    fields.add("searchMatchDirectory");
   }
   if (saved.nightlyDisabled !== draft.nightlyDisabled) {
     fields.add("nightlyDisabled");

@@ -47,6 +47,36 @@ test("global preview switch round-trips through visual edits without changing ot
   }
 });
 
+test("search directory matching defaults off and rejects non-boolean YAML", () => {
+  assert.equal(DEFAULT_DRAFT.searchMatchDirectory, false);
+  assert.equal(parseConfig("").draft.searchMatchDirectory, false);
+  assert.equal(parseConfig("search: { match_directory: true }").draft.searchMatchDirectory, true);
+  assert.throws(() => parseConfig('search: { match_directory: "true" }'), /search.match_directory/);
+  assert.throws(() => parseConfig("search: true"), /search 必须是映射对象/);
+});
+
+test("search directory matching round-trips through visual edits without changing other fields", () => {
+  for (const source of [
+    "# keep\nsearch:\n  # hot reload\n  match_directory: false\n",
+    "search: { match_directory: false }\n",
+    "search:\n",
+    "search: null\n",
+    "preview: { enabled: true }\n",
+    "",
+  ]) {
+    const before = parseConfig(source).draft;
+    const draft = { ...before, searchMatchDirectory: true };
+    const fields = changedVisualFields(before, draft);
+    assert.deepEqual([...fields], ["searchMatchDirectory"]);
+    const updated = applyVisualFields(source, draft, fields);
+    assert.deepEqual(parseConfig(updated).draft, draft);
+    assert.equal(configDocument(updated).getIn(["search", "match_directory"]), true);
+    if (source.includes("# hot reload")) {
+      assert.equal(updated, source.replace("match_directory: false", "match_directory: true"));
+    }
+  }
+});
+
 function settingsDraft(overrides: Partial<SettingsDraft> = {}): SettingsDraft {
   return { ...DEFAULT_DRAFT, ...overrides };
 }

@@ -19,7 +19,7 @@ export const SearchPanel = memo(function SearchPanel({
   loading = false,
   navigationPath = "/list",
   variant = "default",
-  placeholder = "搜索视频标题、作者或目录",
+  placeholder = "搜索视频标题、作者或文件名",
   className,
 }: SearchPanelProps = {}) {
   const isUiverse = variant === "uiverse";
