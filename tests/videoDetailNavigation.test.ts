@@ -82,7 +82,7 @@ test("video cards start independent detail and recommendation requests for confi
   );
   assert.match(
     detailPageSource,
-    /if \(!isAdmin\) \{[\s\S]*?return;[\s\S]*?fetchTags\(\)/
+    /if \(!isAdmin\) \{[\s\S]*?return;[\s\S]*?fetchTags\(\{ force: true \}\)/
   );
 });
 

@@ -1,10 +1,11 @@
 import { client } from "../client";
 import type { VideoDetail, VideoItem } from "../types";
-import type { TagItem } from "@91/client/types";
+import { fetchTags, invalidateTagsCache, readCachedTags } from "../lib/tagsCache";
 import { filterDeletedVideos, isVideoDeleted, subscribeVideoDeletions } from "../lib/videoDeletions";
 export * from "@91/client/videos";
 export type { TagItem } from "@91/client/types";
 export type { CreateRemoteUploadInput, RemoteUploadJob, RemoteUploadState, UploadVideoInput } from "@91/client/admin";
+export { fetchTags, invalidateTagsCache, readCachedTags };
 
 export const {
   getFeed: fetchVideoFeed,
@@ -24,14 +25,26 @@ export const {
 
 // Library management used by the upload, detail and shorts pages.
 export const {
-  updateVideoTags,
   hideVideo,
-  uploadVideo,
   createRemoteUpload,
   cancelRemoteUpload,
   listRemoteUploads: fetchRemoteUploads,
   listUploadTags: fetchUploadTags,
 } = client.admin;
+
+export async function updateVideoTags(id: string, tags: string[]) {
+  const result = await client.admin.updateVideoTags(id, tags);
+  invalidateTagsCache();
+  return result;
+}
+
+export async function uploadVideo(
+  ...args: Parameters<typeof client.admin.uploadVideo>
+) {
+  const result = await client.admin.uploadVideo(...args);
+  invalidateTagsCache();
+  return result;
+}
 
 export function fetchVideoDetail(id: string): Promise<VideoDetail | null> {
   if (isVideoDeleted(id)) return Promise.resolve(null);
@@ -192,38 +205,4 @@ function trimVideoRecommendationPrefetches() {
     if (!oldestID) return;
     prefetchedVideoRecommendationsByID.delete(oldestID);
   }
-}
-
-
-let cachedTags: TagItem[] | null = null;
-let pendingTags: Promise<TagItem[]> | null = null;
-let tagCacheVersion = 0;
-
-export function readCachedTags(): TagItem[] | null {
-  return cachedTags;
-}
-
-export function invalidateTagsCache() {
-  tagCacheVersion += 1;
-  cachedTags = null;
-  pendingTags = null;
-}
-
-export function fetchTags(): Promise<TagItem[]> {
-  if (cachedTags !== null) {
-    return Promise.resolve(cachedTags);
-  }
-  if (pendingTags) return pendingTags;
-  const requestVersion = tagCacheVersion;
-  let request!: Promise<TagItem[]>;
-  request = client.videos.listTags()
-    .then((tags) => {
-      if (requestVersion === tagCacheVersion) cachedTags = tags;
-      return tags;
-    })
-    .finally(() => {
-      if (pendingTags === request) pendingTags = null;
-    });
-  pendingTags = request;
-  return request;
 }

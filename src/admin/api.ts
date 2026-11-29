@@ -1,5 +1,6 @@
 import { UnauthorizedError } from "@91/client/http";
 import { client } from "../client";
+import { invalidateTagsCache } from "../lib/tagsCache";
 import { applyPreviewEnabled } from "../lib/previewSettings";
 import { applyTelegramEnabled } from "./telegram/availability";
 export * from "@91/client/admin";
@@ -100,7 +101,6 @@ export const {
   removeBlacklist,
   getBlacklistSourceDeleteStatus,
   startBlacklistSourceDelete,
-  updateVideo,
   previewVideoDeletion,
   deleteVideo,
   regenPreview,
@@ -111,9 +111,6 @@ export const {
   mergeDuplicateReview,
   dismissDuplicateReview,
   listTags,
-  createTag,
-  updateTag,
-  deleteTag,
   getSettings,
   updateSettings,
   getGPUStatus,
@@ -138,6 +135,30 @@ export const {
   cancelImport,
   retryImport
 } = admin;
+
+export async function createTag(label: string) {
+  const result = await admin.createTag(label);
+  invalidateTagsCache();
+  return result;
+}
+
+export async function updateTag(...args: Parameters<typeof admin.updateTag>) {
+  const result = await admin.updateTag(...args);
+  invalidateTagsCache();
+  return result;
+}
+
+export async function deleteTag(id: number) {
+  const result = await admin.deleteTag(id);
+  invalidateTagsCache();
+  return result;
+}
+
+export async function updateVideo(...args: Parameters<typeof admin.updateVideo>) {
+  const result = await admin.updateVideo(...args);
+  invalidateTagsCache();
+  return result;
+}
 
 export async function updateConfigYAML(content: string, version: string) {
   const result = await admin.updateConfigYAML(content, version);

@@ -185,9 +185,11 @@ function VideoDetailContent({ id }: { id?: string }) {
   const [availableTags, setAvailableTags] = useState<TagItem[]>(
     () => readCachedTags() ?? []
   );
+  const availableTagsRef = useRef<TagItem[]>(availableTags);
+  availableTagsRef.current = availableTags;
+  const availableTagsRequestRef = useRef(0);
   const [availableTagsLoading, setAvailableTagsLoading] = useState(false);
   const [availableTagsError, setAvailableTagsError] = useState("");
-  const [availableTagsLoadVersion, setAvailableTagsLoadVersion] = useState(0);
   const [collectionSummary, setCollectionSummary] =
     useState<VideoCollectionSummary | null>(() =>
       id ? (cachedCollectionSummariesByID.get(id) ?? null) : null
@@ -333,38 +335,57 @@ function VideoDetailContent({ id }: { id?: string }) {
     };
   }, [id, initialRecommendations, recommendationsLoadVersion]);
 
+  const loadAvailableTags = useCallback(
+    (options?: { showLoading?: boolean }) => {
+      if (!isAdmin) {
+        setAvailableTagsLoading(false);
+        setAvailableTagsError("");
+        return;
+      }
+
+      const cached = readCachedTags();
+      if (cached !== null) {
+        setAvailableTags(cached);
+      }
+      const hasVisibleTags = cached !== null || availableTagsRef.current.length > 0;
+      const showLoading = options?.showLoading ?? !hasVisibleTags;
+      if (showLoading) {
+        setAvailableTagsLoading(true);
+      }
+      setAvailableTagsError("");
+
+      const requestId = ++availableTagsRequestRef.current;
+      fetchTags({ force: true })
+        .then((tagList) => {
+          if (availableTagsRequestRef.current !== requestId) return;
+          setAvailableTags(tagList);
+          setAvailableTagsError("");
+        })
+        .catch(() => {
+          if (availableTagsRequestRef.current !== requestId) return;
+          if (!hasVisibleTags) {
+            setAvailableTagsError("标签加载失败，请稍后重试");
+          }
+        })
+        .finally(() => {
+          if (availableTagsRequestRef.current === requestId) {
+            setAvailableTagsLoading(false);
+          }
+        });
+    },
+    [isAdmin]
+  );
+
   useEffect(() => {
     if (!isAdmin) {
+      availableTagsRequestRef.current += 1;
       setAvailableTagsLoading(false);
       setAvailableTagsError("");
-      return;
     }
-
-    const cached = readCachedTags();
-    if (cached !== null) {
-      setAvailableTags(cached);
-      setAvailableTagsLoading(false);
-      setAvailableTagsError("");
-      return;
-    }
-
-    let active = true;
-    setAvailableTagsLoading(true);
-    setAvailableTagsError("");
-    fetchTags()
-      .then((tagList) => {
-        if (active) setAvailableTags(tagList);
-      })
-      .catch(() => {
-        if (active) setAvailableTagsError("标签加载失败，请稍后重试");
-      })
-      .finally(() => {
-        if (active) setAvailableTagsLoading(false);
-      });
     return () => {
-      active = false;
+      availableTagsRequestRef.current += 1;
     };
-  }, [availableTagsLoadVersion, isAdmin]);
+  }, [isAdmin]);
 
   useEffect(() => {
     if (!id || deletedVideoIDs.has(id) || !detail?.collectionCandidate) {
@@ -396,6 +417,38 @@ function VideoDetailContent({ id }: { id?: string }) {
       controller.abort();
     };
   }, [detail?.collectionCandidate, id, deletedVideoIDs]);
+
+  async function handleCreateTag(label: string): Promise<string> {
+    const created = await adminApi.createTag(label);
+    let canonicalLabel = created.label?.trim() || label.trim();
+    const normalizedCreated = canonicalLabel.toLowerCase();
+    const requestId = ++availableTagsRequestRef.current;
+    // Superseding any in-flight loadAvailableTags request must explicitly
+    // release its loading flag rather than relying on UI disabled guards.
+    setAvailableTagsLoading(false);
+    try {
+      const refreshed = await fetchTags({ force: true });
+      const matched = refreshed.find(
+        (tag) => tag.label.trim().toLowerCase() === normalizedCreated
+      );
+      if (matched) canonicalLabel = matched.label;
+      if (availableTagsRequestRef.current === requestId) {
+        setAvailableTags(refreshed);
+      }
+    } catch {
+      if (availableTagsRequestRef.current === requestId) {
+        setAvailableTags((current) =>
+          current.some(
+            (tag) => tag.label.trim().toLowerCase() === normalizedCreated
+          )
+            ? current
+            : [...current, { id: `new:${canonicalLabel}`, label: canonicalLabel, count: 0 }]
+        );
+      }
+    }
+    setAvailableTagsError("");
+    return canonicalLabel;
+  }
 
   async function handleTagsChange(nextTags: string[]) {
     if (!detail) return;
@@ -635,9 +688,11 @@ function VideoDetailContent({ id }: { id?: string }) {
                   availableTags={availableTags}
                   availableTagsLoading={availableTagsLoading}
                   availableTagsError={availableTagsError}
+                  onOpenTagEditor={() => loadAvailableTags()}
                   onRetryAvailableTags={() =>
-                    setAvailableTagsLoadVersion((version) => version + 1)
+                    loadAvailableTags({ showLoading: true })
                   }
+                  onCreateTag={isAdmin ? handleCreateTag : undefined}
                   tagSaving={tagSaving}
                   onTagsChange={isAdmin ? handleTagsChange : undefined}
                 />

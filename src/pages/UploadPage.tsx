@@ -70,25 +70,28 @@ export default function UploadPage() {
     document.title = "上传视频";
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    fetchUploadTags()
-      .then((availableTags) => {
-        if (!active) return;
-        const options = availableTags.map((tag) => tag.label);
-        const availableLabels = new Set(options);
-        setUploadTagOptions(options);
-        setTags((current) => current.filter((tag) => availableLabels.has(tag)));
-      })
-      .catch(() => {
-        if (!active) return;
-        setUploadTagOptions([]);
-        setTags([]);
-      });
-    return () => {
-      active = false;
-    };
+  const uploadTagsRequestRef = useRef(0);
+
+  const refreshUploadTags = useCallback(async () => {
+    const requestId = ++uploadTagsRequestRef.current;
+    try {
+      const availableTags = await fetchUploadTags();
+      if (uploadTagsRequestRef.current !== requestId) return;
+      const options = availableTags.map((tag) => tag.label);
+      const availableLabels = new Set(options);
+      setUploadTagOptions(options);
+      setTags((current) => current.filter((tag) => availableLabels.has(tag)));
+    } catch {
+      // Keep any previously loaded tag options when a background refresh fails.
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshUploadTags();
+    return () => {
+      uploadTagsRequestRef.current += 1;
+    };
+  }, [refreshUploadTags]);
 
   const refreshJobs = useCallback(async () => {
     try {
@@ -114,13 +117,14 @@ export default function UploadPage() {
       setPageVisible(visible);
       if (visible) {
         void refreshJobs();
+        void refreshUploadTags();
       }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [refreshJobs]);
+  }, [refreshJobs, refreshUploadTags]);
 
   // A local upload lives in this page's request; leaving cancels it.
   const localUploading = saving && mode === "local";

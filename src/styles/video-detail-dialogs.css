@@ -314,9 +314,127 @@
 }
 
 .vd-tag-editor__close:disabled,
-.vd-tag-editor__chip:disabled {
+.vd-tag-editor__chip:disabled,
+.vd-tag-editor__search-clear:disabled,
+.vd-tag-editor__create:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.vd-tag-editor__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.vd-tag-editor__search-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.vd-tag-editor__search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-softer);
+}
+
+.vd-tag-editor__search-icon {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.vd-tag-editor__search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-default);
+  font: inherit;
+  font-size: var(--font-sm);
+  outline: none;
+}
+
+.vd-tag-editor__search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.vd-tag-editor__search-clear {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vd-tag-editor__search-clear:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-strong);
+  }
+}
+
+.vd-tag-editor__search-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vd-tag-editor__create {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vd-tag-editor__create:hover:not(:disabled) {
+    background: var(--accent-softer);
+    color: var(--text-strong);
+  }
+}
+
+.vd-tag-editor__create:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .vd-tag-editor__grid {
@@ -506,6 +624,10 @@
     width: 100%;
     max-height: calc(100vh - var(--space-6));
     max-height: calc(100dvh - var(--space-6));
+  }
+
+  .vd-tag-editor__search {
+    padding: 0 var(--space-3) var(--space-2);
   }
 
   .vd-tag-editor__grid {
