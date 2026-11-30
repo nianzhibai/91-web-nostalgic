@@ -4,7 +4,6 @@ import "@/styles/admin-controls.css";
 import "@/styles/login.css";
 import { useAuth } from "./AuthContext";
 import { AuthUnavailable } from "./AuthUnavailable";
-import { useToast } from "@/components/ToastContext";
 import * as api from "./api";
 import { PasswordInput } from "./PasswordInput";
 
@@ -18,7 +17,6 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { show } = useToast();
   const passwordMismatch = setupRequired === true && p2.length > 0 && p !== p2;
 
   useEffect(() => {
@@ -69,12 +67,10 @@ export function LoginPage() {
         await api.setupAdmin(u, p);
         await refresh();
         setSetupRequired(false);
-        show("管理员账号已设置", "success");
         navigate("/admin", { replace: true });
         return;
       } else {
         const role = await login(u, p);
-        show("登录成功", "success");
         if (role === "admin") {
           const from = (location.state as { from?: string } | null)?.from ?? "/admin";
           navigate(from, { replace: true });

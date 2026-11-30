@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CloudUpload, Loader2 } from "lucide-react";
 import * as api from "../api";
 import { useAdminRouteActive } from "../AdminRouteCache";
-import { useToast } from "@/components/ToastContext";
 import { Select } from "@/components/Select";
 import {
   applyVisualFields,
@@ -13,7 +12,6 @@ import {
 
 export function TelegramUploadSettings() {
   const active = useAdminRouteActive();
-  const { show } = useToast();
   const [loaded, setLoaded] = useState<SettingsDraft>();
   const [draft, setDraft] = useState<SettingsDraft>();
   const [targets, setTargets] = useState<api.AdminDrive[]>([]);
@@ -79,7 +77,6 @@ export function TelegramUploadSettings() {
       setLoaded(next);
       setDraft(next);
       setError("");
-      show("网盘转存设置已保存", "success");
     } catch (err) {
       const message =
         err instanceof api.ConfigConflictError
@@ -88,7 +85,6 @@ export function TelegramUploadSettings() {
             ? err.message
             : "保存网盘转存设置失败";
       setError(message);
-      show(message, "error");
     } finally {
       setSaving(false);
     }

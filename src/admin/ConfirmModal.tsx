@@ -15,6 +15,8 @@ type ConfirmModalProps = {
   centerMessage?: boolean;
   modalClassName?: string;
   loading?: boolean;
+  /** Why the last confirm failed; the dialog stays open so the action can be retried. */
+  error?: string;
   restoreFocus?: boolean;
   children?: ReactNode;
   onCancel: () => void;
@@ -34,6 +36,7 @@ export function ConfirmModal({
   centerMessage = false,
   modalClassName = "",
   loading = false,
+  error,
   restoreFocus = true,
   children,
   onCancel,
@@ -46,6 +49,7 @@ export function ConfirmModal({
       open={open}
       title={title}
       onClose={cancel}
+      error={error}
       className={`admin-modal--confirm${modalClassName ? ` ${modalClassName}` : ""}`}
       restoreFocus={restoreFocus}
       footer={

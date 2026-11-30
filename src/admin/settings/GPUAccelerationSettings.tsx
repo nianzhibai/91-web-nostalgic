@@ -7,7 +7,6 @@ type Props = {
   enabled: boolean;
   disabled: boolean;
   onChange: (enabled: boolean) => void;
-  onError: (message: string) => void;
 };
 
 function shortGPUName(name: string) {
@@ -21,9 +20,11 @@ function shortGPUName(name: string) {
   return compact && compact !== "GPU" && compact !== "VPU" ? compact : name;
 }
 
-export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }: Props) {
+export function GPUAccelerationSettings({ enabled, disabled, onChange }: Props) {
   const [status, setStatus] = useState<api.GPUStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  // Why the last explicit probe could not enable acceleration.
+  const [probeError, setProbeError] = useState("");
   const probeRequest = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
   const onChangeRef = useRef(onChange);
@@ -55,6 +56,7 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
     probeRequest.current = controller;
     ++requestSequence.current;
     setChecking(true);
+    setProbeError("");
     try {
       const next = await api.probeGPU(controller.signal);
       if (controller.signal.aborted) return;
@@ -62,11 +64,11 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
       if (next.available) {
         onChangeRef.current(true);
       } else {
-        onError("未检测到可用的加速硬件");
+        setProbeError("未检测到可用的加速硬件");
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        onError(cause instanceof Error ? cause.message : "硬件加速检测失败");
+        setProbeError(cause instanceof Error ? cause.message : "硬件加速检测失败");
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -77,6 +79,9 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
   }
 
   const gpuName = enabled && status?.available ? status.name?.trim() || "" : "";
+  const failed = !checking && !enabled && Boolean(probeError);
+  const detail = checking ? "检测中" : failed ? probeError : shortGPUName(gpuName);
+  const detailTitle = checking ? undefined : (failed ? probeError : gpuName) || undefined;
 
   return (
     <div className="admin-config-gpu">
@@ -84,14 +89,14 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
         label={
           <span className="admin-config-gpu__label">
             <span id="generation-gpu-label">硬件加速</span>
-            <Tooltip label={checking ? undefined : gpuName || undefined}>
+            <Tooltip label={detailTitle}>
               <span
                 id="generation-gpu-detail"
-                className="admin-config-gpu__detail"
+                className={`admin-config-gpu__detail${failed ? " is-error" : ""}`}
                 role="status"
                 aria-live="polite"
               >
-                {checking ? "检测中" : shortGPUName(gpuName)}
+                {detail}
               </span>
             </Tooltip>
           </span>
@@ -106,7 +111,7 @@ export function GPUAccelerationSettings({ enabled, disabled, onChange, onError }
             role="switch"
             aria-checked={enabled}
             aria-labelledby="generation-gpu-label"
-            aria-describedby={checking || gpuName ? "generation-gpu-detail" : undefined}
+            aria-describedby={detail ? "generation-gpu-detail" : undefined}
             disabled={disabled || checking}
             onClick={() => enabled ? onChange(false) : void enableGPU()}
           >

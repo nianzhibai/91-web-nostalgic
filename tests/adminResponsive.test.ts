@@ -200,6 +200,11 @@ test("mobile user management cards keep identity, metadata, and actions separate
   assert.match(passwordResetModal, /width\s*:\s*min\(380px,\s*100%\)/);
   assert.match(ruleBodyByContains(adminCss, ".admin-modal.admin-modal--user-delete"), /width\s*:\s*min\(380px,\s*100%\)/);
   assert.match(ruleBodyByContains(adminCss, ".admin-modal.admin-modal--ip-unban"), /width\s*:\s*min\(380px,\s*100%\)/);
+  // Dialog actions report failure inside their dialog; only the dialog-less unban uses a toast.
+  for (const error of ["createError", "resetError", "deleteError", "unbanIPError", "banError"]) {
+    assert.match(usersPageSource, new RegExp(`error=\\{${error}\\}`));
+  }
+  assert.deepEqual(usersPageSource.match(/show\([^)]*/g), ["show(message, \"error\"", "show(\"密码已重置\", \"success\""]);
   assert.match(ruleBody(adminControlsCss, ".admin-password-input"), /position\s*:\s*relative/);
   assert.match(ruleBody(adminControlsCss, ".admin-password-input input"), /padding-right\s*:\s*42px/);
   assert.match(ruleBody(adminControlsCss, ".admin-password-input__toggle"), /position\s*:\s*absolute/);
@@ -1212,7 +1217,8 @@ test("video edit modal stays focused on common metadata", () => {
   assert.doesNotMatch(videosPageSource, /thumbnail:\s*thumbnail\.trim\(\)/);
   assert.doesNotMatch(videosPageSource, /quality:\s*quality\.trim\(\)/);
   assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-title`\}[\s\S]*?value=\{video\.title\}[\s\S]*?readOnly/);
-  assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-author`\}[\s\S]*?value=\{author\}[\s\S]*?onChange=/);
+  assert.match(editModalSource, /id=\{`\$\{idPrefix\}-video-author`\}[\s\S]*?value=\{author\}[\s\S]*?onChange=\{\(e\) => handleAuthorChange\(e\.target\.value\)\}/);
+  assert.doesNotMatch(editModalSource, /useToast|show\("已保存"/);
   assert.doesNotMatch(editModalSource, /title:\s*title\.trim\(\)/);
   assert.match(editModalSource, /if \(authorChanged\) payload\.author = trimmedAuthor;/);
   assert.match(editModalSource, /if \(tagsChanged\) payload\.tags = selectedTags;/);
@@ -1481,6 +1487,18 @@ test("mobile admin navigation uses a CPA-style sliding drawer", () => {
 test("crawler cards do not expose a separate preview switch", () => {
   assert.doesNotMatch(crawlersPageSource, /admin-crawler-global-teaser|onToggleTeaser/);
   assert.doesNotMatch(adminCss, /admin-crawler-global-teaser|admin-crawler-list__controls/);
+});
+
+test("crawler editor reports validation and failures in place instead of toasts", () => {
+  assert.match(crawlersPageSource, /id="crawler-script-url"[\s\S]*?aria-invalid=\{Boolean\(urlError\) \|\| undefined\}/);
+  assert.match(crawlersPageSource, /id="crawler-target"[\s\S]*?aria-invalid=\{Boolean\(targetError\) \|\| undefined\}/);
+  assert.match(crawlersPageSource, /className="admin-crawler-field-error" role="alert">\{scriptError\}/);
+  assert.match(crawlersPageSource, /error=\{dialogError\}\s*className="admin-modal--crawler"/);
+  assert.match(crawlersPageSource, /title="删除爬虫"[\s\S]*?error=\{deleteError\}/);
+  assert.doesNotMatch(
+    crawlersPageSource,
+    /show\(\s*(?:"(?:仅支持 \.py 脚本文件|请填写链接|请先导入爬虫脚本|每次新增视频数需为正整数|脚本已导入|已从原链接拉取最新脚本|已保存并生效)"|feedError|crawlerTestSummary|crawlerTestFailure|next \? "已暂停)/
+  );
 });
 
 test("crawler create action reuses the drive floating action button", () => {

@@ -67,6 +67,7 @@ export function DuplicateReviewsTab({
   const { show } = useToast();
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState("");
   const [dismissingKey, setDismissingKey] = useState("");
 
   const queryKey = JSON.stringify([page, REVIEWS_PAGE_SIZE]);
@@ -102,10 +103,10 @@ export function DuplicateReviewsTab({
     if (!pendingMerge) return;
     const { keep, merge } = pendingMerge;
     setMerging(true);
+    setMergeError("");
     try {
       await api.mergeDuplicateReview(keep.id, merge.id);
       setPendingMerge(null);
-      show(`已将「${merge.title}」合并到「${keep.title}」`, "success");
       void resource.invalidate();
       if (resource.ready && items.length === 1 && page > 1) {
         setPage((p) => Math.max(1, p - 1));
@@ -121,7 +122,7 @@ export function DuplicateReviewsTab({
         );
         void resource.invalidate();
       } else {
-        show(error instanceof Error ? error.message : "合并失败", "error");
+        setMergeError(error instanceof Error ? error.message : "合并失败");
       }
     } finally {
       setMerging(false);
@@ -134,7 +135,6 @@ export function DuplicateReviewsTab({
     setDismissingKey(key);
     try {
       await api.dismissDuplicateReview(review.left.id, review.right.id);
-      show("已标记为不是重复", "success");
       void resource.invalidate();
       if (resource.ready && items.length === 1 && page > 1) {
         setPage((p) => Math.max(1, p - 1));
@@ -266,8 +266,10 @@ export function DuplicateReviewsTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--video-delete-flat"
         loading={merging}
+        error={mergeError}
         onCancel={() => {
-          if (!merging) setPendingMerge(null);
+          setPendingMerge(null);
+          setMergeError("");
         }}
         onConfirm={confirmMerge}
       />

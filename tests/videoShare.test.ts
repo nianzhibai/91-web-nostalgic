@@ -139,23 +139,12 @@ test("share creation copies a newly generated one-time URL", () => {
   assert.match(actionsSource, /scheduleShareStateReset\(1500\)/);
 });
 
-test("share feedback uses the shared toast provider on desktop and mobile", () => {
-  assert.match(
-    actionsSource,
-    /import \{ useToast \} from "\.\/ToastContext"/
-  );
-  assert.match(
-    actionsSource,
-    /show\("已复制一次性分享链接", "success"\)/
-  );
-  assert.match(
-    actionsSource,
-    /show\("请再次点击分享按钮", "info"\)/
-  );
-  assert.match(
-    actionsSource,
-    /show\(pendingShareURL\.current \? "复制失败，请重试" : "分享失败，请重试", "error"\)/
-  );
+test("share feedback stays on the share button and is announced politely", () => {
+  assert.match(actionsSource, /shareState === "copied"\s*\? "链接已复制"/);
+  assert.match(actionsSource, /shareState === "copy-ready"\s*\? "再次点击复制"/);
+  assert.match(actionsSource, /<span className="sr-only" role="status" aria-live="polite">/);
+  assert.match(actionsSource, /"已复制一次性分享链接"/);
+  assert.doesNotMatch(actionsSource, /show\("已复制一次性分享链接"|show\("请再次点击分享按钮"|"分享失败，请重试", "error"\)/);
   assert.doesNotMatch(actionsSource, /vd-share-toast|createPortal|matchMedia/);
   assert.doesNotMatch(shareStylesSource, /vd-share-toast/);
 });

@@ -208,7 +208,7 @@ test("onedrive drive form supports default and custom OAuth applications", () =>
   assert.doesNotMatch(fields, /key: "is_sharepoint"/);
   assert.doesNotMatch(fields, /key: "site_id"/);
   assert.match(driveFormSource, /const visibleFields = fields\.filter/);
-  assert.match(driveFormSource, /\{visibleFields\.map\(\(f\) => \(/);
+  assert.match(driveFormSource, /\{visibleFields\.map\(\(f\) =>/);
   assert.match(
     driveFormSource,
     /v === ONEDRIVE_AUTH_MODE_OPENLIST_API[\s\S]*?creds\.client_id = "";[\s\S]*?creds\.client_secret = "";/
@@ -467,16 +467,34 @@ test("drive form required fields use save-time prompts instead of label stars", 
   assert.doesNotMatch(driveFormSource, /名称 \*/);
   assert.doesNotMatch(driveFormSource, /f\.required && " \*"/);
   assert.doesNotMatch(driveFormSource, /给这个盘起个名字/);
-  assert.doesNotMatch(driveFormSource, /nameError|onNameBlur|is-invalid|aria-invalid|aria-describedby|请填写网盘名称/);
+  assert.doesNotMatch(driveFormSource, /nameError|onNameBlur|onBlur|请填写网盘名称/);
   assert.doesNotMatch(drivesPageSource, /nameTouched|setNameTouched|nameError|onNameBlur|请填名称和类型/);
   assert.doesNotMatch(drivesPageSource, /disabled=\{saving \|\| nameMissing\}/);
   assert.match(drivesPageSource, /disabled=\{saving\}/);
-  assert.match(drivesPageSource, /if \(!form\.kind\) \{[\s\S]*show\("请选择网盘类型", "error"\)/);
-  assert.match(drivesPageSource, /if \(!name\) \{[\s\S]*show\("请填写网盘名称", "error"\)/);
+  assert.match(drivesPageSource, /if \(!form\.kind\) return \{ fields: \{\}, message: "请选择网盘类型" \}/);
+  assert.match(drivesPageSource, /if \(!form\.name\.trim\(\)\) fields\.name = "请填写网盘名称"/);
   assert.match(
     drivesPageSource,
-    /credentialFields\(form\.kind\)\.find\([\s\S]*field\.required[\s\S]*show\(`请填写\$\{missingField\.label\}`, "error"\)/
+    /credentialFields\(form\.kind\)[\s\S]*field\.required[\s\S]*fields\[field\.key\] = `请填写\$\{field\.label\}`/
   );
+});
+
+test("drive form validation errors appear on their fields instead of toasts", () => {
+  const saveSource = drivesPageSource.slice(
+    drivesPageSource.indexOf("async function handleSave()"),
+    drivesPageSource.indexOf("function selectDeleteTarget")
+  );
+  assert.doesNotMatch(saveSource, /show\("请|show\(credentialError|show\(`请填写|已保存并生效/);
+  assert.match(saveSource, /setFormErrors\(validation\.fields\)/);
+  assert.match(saveSource, /setDriveDialogError\(e instanceof Error \? e\.message : "保存失败"\)/);
+  assert.match(drivesPageSource, /error=\{driveDialogError\}/);
+  assert.match(drivesPageSource, /errors=\{formErrors\}/);
+  assert.match(drivesPageSource, /withoutChangedFieldErrors\(errors, form, nextForm\)/);
+  assert.match(drivesPageSource, /setDeleteError\(e instanceof Error \? e\.message : "删除失败"\)/);
+  assert.match(drivesPageSource, /show\(`已删除，并清理 \$\{resp\.deletedVideos \?\? 0\} 个视频`, "success"\)/);
+  assert.equal(driveFormSource.match(/aria-invalid=\{Boolean\((?:errors\.name|fieldError)\) \|\| undefined\}/g)?.length, 4);
+  assert.match(driveFormSource, /querySelector<HTMLElement>\('\[aria-invalid="true"\]'\)/);
+  assert.match(deleteDriveModalSource, /error=\{error\}/);
 });
 
 test("crawler management is a separate admin section", () => {
@@ -946,7 +964,7 @@ test("drive dialogs share a bounded layout with a scrollable form body", () => {
 
 test("initial add-drive type picker omits cancel and save footer actions", () => {
   assert.match(drivesPageSource, /const \[createDriveTypeSelected, setCreateDriveTypeSelected\]/);
-  assert.match(drivesPageSource, /setCreateDriveTypeSelected\(false\);[\s\S]*?setModalOpen\(true\)/);
+  assert.match(drivesPageSource, /function openCreate\(\) \{\s*setCreateDriveTypeSelected\(false\);\s*openDriveModal\(/);
   assert.match(
     drivesPageSource,
     /footer=\{form\.id \|\| createDriveTypeSelected \? \([\s\S]*?取消[\s\S]*?保存[\s\S]*?\) : undefined\}/
@@ -986,7 +1004,7 @@ test("drive detail actions use ordinary text buttons", () => {
   );
   assert.match(
     drivesPageSource,
-    /className="admin-btn admin-detail-actions__danger"\s+onClick=\{\(\) => setDeleteTarget\(d\)\}/
+    /className="admin-btn admin-detail-actions__danger"\s+onClick=\{\(\) => selectDeleteTarget\(d\)\}/
   );
   assert.match(drivesPageSource, /stoppingDriveId === d\.id \? "停止中\.\.\." : "停止任务"/);
   assert.match(drivesPageSource, /editingCredentialsId === d\.id \? \([\s\S]*?<Loader2 size=\{14\} className="admin-spin" \/>[\s\S]*?加载中[\s\S]*?编辑凭证/);

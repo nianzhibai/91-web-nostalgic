@@ -4,11 +4,14 @@ import { Modal } from "../Modal";
 export function DeleteDriveModal({
   drive,
   deleting,
+  error,
   onCancel,
   onConfirm,
 }: {
   drive: api.AdminDrive | null;
   deleting: boolean;
+  /** Why the last delete failed; the dialog stays open for a retry. */
+  error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -22,6 +25,7 @@ export function DeleteDriveModal({
       open={!!drive}
       title={title}
       onClose={cancel}
+      error={error}
       className="admin-modal--delete-confirm"
       footer={
         <>

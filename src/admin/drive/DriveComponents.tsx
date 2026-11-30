@@ -97,10 +97,6 @@ export function DriveGenerationPanel({
     try {
       const saved = await api.setDriveGenerationParallelism(d.id, next);
       onParallelismSaved?.(saved);
-      show(
-        next === 0 ? "已恢复默认生成并发" : `单盘生成并发已设为 ${next}`,
-        "success"
-      );
     } catch (error) {
       show(error instanceof Error ? error.message : "设置生成并发失败", "error");
     } finally {

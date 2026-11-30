@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import {
+  Check,
   CheckCircle2,
   CircleAlert,
   Circle,
@@ -44,6 +45,8 @@ const dateLabel = (value?: string) =>
     ? "尚无记录"
     : new Date(value).toLocaleString();
 
+const TEST_PASSED_FEEDBACK_MS = 2000;
+
 export function TelegramPage() {
   const active = useAdminRouteActive();
   const { enabled, error } = useTelegramAvailability();
@@ -81,6 +84,13 @@ function TelegramWorkspace() {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState("");
+  // A passing test changes nothing on screen, so the button itself confirms it.
+  const [testPassed, setTestPassed] = useState(false);
+  useEffect(() => {
+    if (!testPassed) return;
+    const timer = window.setTimeout(() => setTestPassed(false), TEST_PASSED_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [testPassed]);
 
   const filteredJobs = jobs.filter(
     (job) =>
@@ -103,8 +113,10 @@ function TelegramWorkspace() {
     try {
       await action();
       await (target === "jobs" ? jobsResource : statusResource).invalidate();
+      return true;
     } catch (err) {
       show(err instanceof Error ? err.message : "操作失败", "error");
+      return false;
     } finally {
       setBusy("");
     }
@@ -141,16 +153,24 @@ function TelegramWorkspace() {
               type="button"
               className="admin-btn"
               disabled={!!busy || !connection?.enabled}
-              onClick={() =>
-                void run("test", async () => {
-                  const result = await api.testTelegram();
-                  show(`已连接 @${result.username}`, "success");
-                })
-              }
+              onClick={async () => {
+                setTestPassed(false);
+                const passed = await run("test", async () => {
+                  await api.testTelegram();
+                });
+                setTestPassed(passed);
+              }}
             >
-              {busy === "test" && <Loader2 size={14} className="tg-spin" />}
-              测试连接
+              {busy === "test" ? (
+                <Loader2 size={14} className="tg-spin" aria-hidden="true" />
+              ) : testPassed ? (
+                <Check size={14} aria-hidden="true" />
+              ) : null}
+              {testPassed ? "连接正常" : "测试连接"}
             </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {testPassed ? "连接正常" : ""}
+            </span>
           </div>
           <p
             role="status"
@@ -196,7 +216,6 @@ function TelegramWorkspace() {
                 onClick={() =>
                   void run("resume", async () => {
                     await api.resumeTelegram();
-                    show("已恢复接收", "success");
                   })
                 }
               >

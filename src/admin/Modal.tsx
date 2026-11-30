@@ -12,6 +12,8 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Failure of the dialog's own action, shown beside its buttons instead of as a toast. */
+  error?: string;
   className?: string;
   restoreFocus?: boolean;
 };
@@ -23,6 +25,7 @@ export function Modal({
   onClose,
   children,
   footer,
+  error,
   className = "",
   restoreFocus = true,
 }: Props) {
@@ -126,6 +129,11 @@ export function Modal({
           </button>
         </div>
         <div className="admin-modal__body">{children}</div>
+        {error && (
+          <div className="admin-modal__error" role="alert">
+            <div className="admin-modal__error-banner">{error}</div>
+          </div>
+        )}
         {footer && <div className="admin-modal__footer">{footer}</div>}
       </div>
     </div>,

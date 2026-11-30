@@ -20,6 +20,9 @@ type DriveOption = {
   abbr: string;
 };
 
+/** Save-time validation messages keyed by "name" or a credential key. */
+export type DriveFormErrors = Record<string, string>;
+
 const DRIVE_OPTIONS: DriveOption[] = [
   { kind: "p115", label: "115 网盘", abbr: "115" },
   { kind: "p123", label: "123网盘", abbr: "123" },
@@ -39,13 +42,19 @@ export function DriveForm({
   onChange,
   isEdit,
   onTypeSelected,
+  errors = {},
+  errorFocusRequest = 0,
 }: {
   form: FormState;
   onChange: (f: FormState) => void;
   isEdit: boolean;
   onTypeSelected?: (selected: boolean) => void;
+  errors?: DriveFormErrors;
+  /** Increments after a failed save so the first invalid field takes focus. */
+  errorFocusRequest?: number;
 }) {
   const idPrefix = useId();
+  const formRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const fields = useMemo(() => credentialFields(form.kind), [form.kind]);
@@ -71,6 +80,13 @@ export function DriveForm({
       pickerRef.current?.querySelector<HTMLButtonElement>(`[data-kind="${form.kind}"]`)?.focus();
     }
   }, [step, isEdit, changingType, form.kind]);
+
+  useEffect(() => {
+    if (!errorFocusRequest) return;
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [errorFocusRequest]);
 
   function set<K extends keyof FormState>(k: K, v: FormState[K]) {
     onChange({ ...form, [k]: v });
@@ -144,7 +160,7 @@ export function DriveForm({
   }
 
   return (
-    <div className="admin-form">
+    <div className="admin-form" ref={formRef}>
       {selectedOption && (
         <div className="admin-drive-selected-bar" data-kind={form.kind}>
           <span
@@ -195,10 +211,18 @@ export function DriveForm({
           <input
             id={nameId}
             ref={nameInputRef}
+            className={errors.name ? "is-invalid" : undefined}
             placeholder="为这个网盘设置一个名称"
             value={form.name}
+            aria-invalid={Boolean(errors.name) || undefined}
+            aria-describedby={errors.name ? `${nameId}-error` : undefined}
             onChange={(e) => set("name", e.target.value)}
           />
+          {errors.name && (
+            <p id={`${nameId}-error`} className="admin-field-error" role="alert">
+              {errors.name}
+            </p>
+          )}
         </div>
       </div>
 
@@ -213,53 +237,71 @@ export function DriveForm({
             />
           )}
 
-          {visibleFields.map((f) => (
-            <Fragment key={f.key}>
-              {f.methodLabel && (
-                <div className="admin-form__method-label">{f.methodLabel}</div>
-              )}
-              <div className="admin-form__row">
-                {f.type === "select" ? (
-                  <>
-                    <label htmlFor={`${idPrefix}-credential-${f.key}`}>
-                      {f.label}
-                    </label>
-                    <Select
-                      id={`${idPrefix}-credential-${f.key}`}
-                      value={form.creds[f.key] ?? f.defaultValue ?? ""}
-                      onValueChange={(value) => setCred(f.key, value)}
-                      options={f.options ?? []}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <label htmlFor={`${idPrefix}-credential-${f.key}`}>
-                      {f.label}
-                    </label>
-                    {f.multiline ? (
-                      <textarea
-                        id={`${idPrefix}-credential-${f.key}`}
-                        placeholder={f.placeholder}
-                        spellCheck={false}
-                        value={form.creds[f.key] ?? ""}
-                        onChange={(e) => setCred(f.key, e.target.value)}
-                        required={f.required && !isEdit}
-                      />
-                    ) : (
-                      <input
-                        id={`${idPrefix}-credential-${f.key}`}
-                        type="text"
-                        placeholder={f.placeholder}
-                        value={form.creds[f.key] ?? ""}
-                        onChange={(e) => setCred(f.key, e.target.value)}
-                        required={f.required && !isEdit}
-                      />
-                    )}
-                  </>
+          {visibleFields.map((f) => {
+            const fieldId = `${idPrefix}-credential-${f.key}`;
+            const fieldError = errors[f.key];
+            const fieldErrorId = `${fieldId}-error`;
+            return (
+              <Fragment key={f.key}>
+                {f.methodLabel && (
+                  <div className="admin-form__method-label">{f.methodLabel}</div>
                 )}
-              </div>
-            </Fragment>
-          ))}
+                <div className="admin-form__row">
+                  {f.type === "select" ? (
+                    <>
+                      <label htmlFor={fieldId}>
+                        {f.label}
+                      </label>
+                      <Select
+                        id={fieldId}
+                        value={form.creds[f.key] ?? f.defaultValue ?? ""}
+                        onValueChange={(value) => setCred(f.key, value)}
+                        options={f.options ?? []}
+                        aria-invalid={Boolean(fieldError) || undefined}
+                        aria-describedby={fieldError ? fieldErrorId : undefined}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <label htmlFor={fieldId}>
+                        {f.label}
+                      </label>
+                      {f.multiline ? (
+                        <textarea
+                          id={fieldId}
+                          className={fieldError ? "is-invalid" : undefined}
+                          placeholder={f.placeholder}
+                          spellCheck={false}
+                          value={form.creds[f.key] ?? ""}
+                          aria-invalid={Boolean(fieldError) || undefined}
+                          aria-describedby={fieldError ? fieldErrorId : undefined}
+                          onChange={(e) => setCred(f.key, e.target.value)}
+                          required={f.required && !isEdit}
+                        />
+                      ) : (
+                        <input
+                          id={fieldId}
+                          type="text"
+                          className={fieldError ? "is-invalid" : undefined}
+                          placeholder={f.placeholder}
+                          value={form.creds[f.key] ?? ""}
+                          aria-invalid={Boolean(fieldError) || undefined}
+                          aria-describedby={fieldError ? fieldErrorId : undefined}
+                          onChange={(e) => setCred(f.key, e.target.value)}
+                          required={f.required && !isEdit}
+                        />
+                      )}
+                    </>
+                  )}
+                  {fieldError && (
+                    <p id={fieldErrorId} className="admin-field-error" role="alert">
+                      {fieldError}
+                    </p>
+                  )}
+                </div>
+              </Fragment>
+            );
+          })}
         </div>
       )}
 

@@ -92,6 +92,8 @@ test("admin log viewer is reachable from the authenticated admin layout", () => 
   assert.match(logsPageSource, /createPortal\(logViewer, logViewerHost\)/);
   assert.match(logsPageSource, /copyTextToClipboard\(formatRawLine\(entry\)\)/);
   assert.match(logsPageSource, /className="admin-log-row__copy"/);
+  assert.match(logsPageSource, /error=\{clearError\}/);
+  assert.doesNotMatch(logsPageSource, /show\("日志已(?:导出|清空|复制)"/);
   assert.doesNotMatch(logsPageSource, /followPointer/);
   assert.match(adminCss, /\.admin-log-row\.is-warn\s*\{/);
   assert.match(adminCss, /\.admin-log-badge\.is-warn,/);

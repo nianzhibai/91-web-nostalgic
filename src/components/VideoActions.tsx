@@ -174,7 +174,6 @@ export function VideoActions({
         if (!result.copied) {
           pendingShareURL.current = result.url;
           setShareState("copy-ready");
-          show("请再次点击分享按钮", "info");
           scheduleShareStateReset(2500);
           return;
         }
@@ -182,12 +181,10 @@ export function VideoActions({
       if (!mountedRef.current) return;
       pendingShareURL.current = "";
       setShareState("copied");
-      show("已复制一次性分享链接", "success");
       scheduleShareStateReset(1500);
     } catch {
       if (!mountedRef.current) return;
       setShareState("error");
-      show(pendingShareURL.current ? "复制失败，请重试" : "分享失败，请重试", "error");
     }
   }
 
@@ -265,6 +262,15 @@ export function VideoActions({
                   : "分享"}
         </span>
       </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {shareState === "copied"
+          ? "已复制一次性分享链接"
+          : shareState === "copy-ready"
+            ? "分享链接已生成，请再次点击分享按钮复制"
+            : shareState === "error"
+              ? pendingShareURL.current ? "复制失败，请重试" : "分享失败，请重试"
+              : ""}
+      </span>
 
       {canDelete && (
         <button

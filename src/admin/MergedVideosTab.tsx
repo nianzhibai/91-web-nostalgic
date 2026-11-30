@@ -102,6 +102,7 @@ export function MergedVideosTab({
   const [sourceState, setSourceState] = useState<SourceStateFilter>("");
   const [deleteTarget, setDeleteTarget] = useState<api.MergedVideo | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const queryKey = JSON.stringify([page, MERGED_PAGE_SIZE, driveId, sourceState]);
   const resource = useAdminResource<api.MergedVideoList | null>(
@@ -157,6 +158,7 @@ export function MergedVideosTab({
     if (!deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
+    setDeleteError("");
     try {
       await api.deleteMergedVideoSource(target.videoId, target.sourceRevision);
       setDeleteTarget(null);
@@ -168,7 +170,7 @@ export function MergedVideosTab({
         show(mergedSourceDeleteConflictMessage(error), "info");
         void resource.invalidate();
       } else {
-        show(error instanceof Error ? error.message : "删除源文件失败", "error");
+        setDeleteError(error instanceof Error ? error.message : "删除源文件失败");
       }
     } finally {
       setDeleting(false);
@@ -329,8 +331,10 @@ export function MergedVideosTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--source-delete-flat"
         loading={deleting}
+        error={deleteError}
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          setDeleteTarget(null);
+          setDeleteError("");
         }}
         onConfirm={confirmDeleteSource}
       />

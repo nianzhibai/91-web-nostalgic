@@ -122,7 +122,13 @@ test("normal videos keep source navigation separate from composable advanced fil
   );
   assert.match(advancedFilterSource, /value=\{value\.createdTo\}[\s\S]*?max=\{today\}/);
   assert.match(videosPageSource, /function localDateInputValue\(date: Date\): string/);
-  assert.match(videosPageSource, /show\("入库时间不能超过当天", "error"\)/);
+  // Filter validation runs live on the fields it names and blocks apply, never as a toast.
+  assert.match(videosPageSource, /errors\.createdFrom = "入库时间不能超过当天"/);
+  assert.match(videosPageSource, /errors\.durationMinMinutes = "视频时长最短值不能大于最长值"/);
+  assert.match(advancedFilterSource, /aria-invalid=\{Boolean\(errors\.createdFrom\) \|\| undefined\}/);
+  assert.match(advancedFilterSource, /aria-invalid=\{Boolean\(errors\.durationMinMinutes\) \|\| undefined\}/);
+  assert.match(videosPageSource, /disabled=\{!draftFiltersValid\}[\s\S]*?>\s*应用\s*<\/button>/);
+  assert.doesNotMatch(videosPageSource, /show\("(入库时间|视频时长最短值|作者名称过长)/);
   assert.equal(
     Array.from(
       videosPageSource.matchAll(/onClick=\{\(event\) => openNativeDatePicker\(event\.currentTarget\)\}/g)

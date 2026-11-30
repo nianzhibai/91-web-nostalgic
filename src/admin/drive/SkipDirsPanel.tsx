@@ -254,17 +254,15 @@ export function SkipDirsPanel({ drive, directoryVersion, onSaved }: SkipDirsPane
             </Tooltip>
           )}
           {hasFailedDirectories && (
-            <div className="admin-skipdirs-retry-slot">
-              <Tooltip label="重试加载失败的目录">
-                <button
-                  type="button"
-                  className="admin-btn admin-skipdirs-retry"
-                  onClick={retryFailedDirectories}
-                >
-                  重试
-                </button>
-              </Tooltip>
-            </div>
+            <Tooltip label="重试加载失败的目录">
+              <button
+                type="button"
+                className="admin-btn admin-skipdirs-retry"
+                onClick={retryFailedDirectories}
+              >
+                重试
+              </button>
+            </Tooltip>
           )}
         </div>
       </header>

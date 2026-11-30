@@ -41,11 +41,9 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
     requests.push({ url: String(input), signal: init!.signal as AbortSignal, resolve, reject });
   }));
   const changes: boolean[] = [];
-  const errors: string[] = [];
   const props = {
     enabled: false, disabled: false,
     onChange: (enabled: boolean) => changes.push(enabled),
-    onError: (message: string) => errors.push(message),
   };
   await act(async () => { renderer = render(createElement(GPUAccelerationSettings, props)); });
   const toggle = () => renderer!.container.querySelector<HTMLButtonElement>("#generation-gpu-toggle")!;
@@ -61,10 +59,11 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
     enabled: false, checked: true, available: false, reason: "缺少 GPU 设备", fallbackCount: 0,
   })));
   assert.deepEqual(changes, []);
-  assert.deepEqual(errors, ["未检测到可用的加速硬件"]);
+  // The probe result is reported inline in the row, not as a toast.
+  assert.equal(detail().textContent, "未检测到可用的加速硬件");
+  assert.ok(detail().classList.contains("is-error"));
   assert.equal(toggle().getAttribute("aria-checked"), "false");
   assert.equal(toggle().disabled, false);
-  assert.equal(detail().textContent, "");
   assert.equal(renderer!.container.querySelectorAll('[role="alert"]').length, 0);
   assert.ok(!renderer!.container.textContent!.includes("缺少 GPU 设备"));
   await act(async () => fireEvent.click(toggle()));
@@ -83,7 +82,7 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
   })));
   assert.equal(renderer!.container.querySelectorAll('[role="alert"]').length, 0);
   assert.deepEqual(detail().textContent, "RTX 4060");
-  assert.deepEqual(errors, ["未检测到可用的加速硬件"]);
+  assert.ok(!detail().classList.contains("is-error"));
   await act(async () => renderer!.rerender(createElement(GPUAccelerationSettings, props)));
   assert.equal(detail().textContent, "");
   assert.equal(await readTooltip(detail()), null);
@@ -110,13 +109,13 @@ test("GPU switch verifies hardware before editing the draft and ignores an older
   assert.equal(detail().textContent, "");
   await act(async () => fireEvent.click(toggle()));
   await act(async () => requests[4].reject(new Error("GPU 检测服务不可用")));
-  assert.deepEqual(errors, ["未检测到可用的加速硬件", "GPU 检测服务不可用"]);
+  assert.equal(detail().textContent, "GPU 检测服务不可用");
   assert.equal(toggle().getAttribute("aria-checked"), "false");
   assert.equal(toggle().disabled, false);
   assert.equal(renderer!.container.querySelectorAll('[role="alert"]').length, 0);
   await act(async () => refresh());
   await act(async () => requests[5].reject(new Error("读取 GPU 状态失败")));
-  assert.deepEqual(errors, ["未检测到可用的加速硬件", "GPU 检测服务不可用"]);
+  assert.equal(detail().textContent, "GPU 检测服务不可用");
   await act(async () => renderer!.unmount());
   assert.equal(requests[0].signal.aborted, true);
 });
@@ -141,13 +140,13 @@ test("GPU header restores compact model names from cached status", async (t) => 
     name = full;
     let renderer!: ReturnType<typeof render>;
     await act(async () => { renderer = render(createElement(GPUAccelerationSettings, {
-      enabled: true, disabled: false, onChange: () => {}, onError: () => assert.fail("Reading status must not notify"),
+      enabled: true, disabled: false, onChange: () => {},
     })); });
     const detail = renderer.container.querySelector<HTMLElement>("#generation-gpu-detail")!;
     assert.deepEqual(detail.textContent, compact ?? "");
     assert.equal(await readTooltip(detail), full ?? null);
     await act(async () => renderer.rerender(createElement(GPUAccelerationSettings, {
-      enabled: false, disabled: false, onChange: () => {}, onError: () => assert.fail("Disabling must not notify"),
+      enabled: false, disabled: false, onChange: () => {},
     })));
     assert.equal(detail.textContent, "");
     assert.equal(await readTooltip(detail), null);

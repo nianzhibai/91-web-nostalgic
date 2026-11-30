@@ -80,7 +80,7 @@ test("QR login keeps one poll in flight across rerenders, gives credentials to t
   await env.tick(300_000);
   assert.equal(env.polls.length, 1);
   assert.deepEqual(env.cancels, ["login-1"]);
-  assert.match(env.text, /登录成功/);
+  assert.match(env.text, /登录成功，已填入登录凭据/);
   assert.doesNotMatch(env.text, /已过期/);
 });
 
@@ -187,4 +187,20 @@ test("closing QR login while generating cannot start a late poll", async (t) => 
     expiresAt: new Date(Date.now() + 300_000).toISOString(), intervalMs: 2000,
   }, { status: 201 })));
   assert.equal(env.fetch.mock.callCount(), 1);
+});
+
+test("a failed QR generation is reported inside the login panel and cleared on retry", async (t) => {
+  const env = harness(t);
+  env.fetch.mock.mockImplementationOnce(async () =>
+    Response.json({ code: "upstream", error: "上游登录服务不可用" }, { status: 503 })
+  );
+  await env.render(() => assert.fail("A failed generation returned credentials"));
+  await env.start();
+  const alert = env.root.querySelector(".admin-p123-qr__error[role=alert]");
+  assert.ok(alert, "generation failure should render in the QR panel");
+  assert.notEqual(alert.textContent, "");
+  assert.equal(env.root.querySelector("img"), null);
+  await env.start();
+  assert.equal(env.root.querySelector(".admin-p123-qr__error"), null);
+  assert.ok(env.root.querySelector("img"));
 });

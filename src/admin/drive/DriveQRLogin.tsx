@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { QrCode } from "lucide-react";
 import * as api from "../api";
-import { useToast } from "@/components/ToastContext";
 
 const DRIVE_LOGIN_KINDS: ReadonlySet<string> = new Set<api.DriveLoginKind>([
   "guangyapan", "p115", "p123", "quark", "wopan", "yun139",
@@ -17,7 +16,7 @@ type Progress = { state: api.DriveLoginState; message?: string };
 function progressText(progress: Progress | null): string {
   switch (progress?.state) {
     case "scanned": return progress.message || "已扫码，请在手机上确认登录";
-    case "success": return "登录成功，保存后生效";
+    case "success": return "登录成功，已填入登录凭据，保存后生效";
     case "expired": return "二维码已过期，请重新生成。";
     case "rejected": return "登录已被拒绝或取消，请重新生成二维码。";
     case "failed": return progress.message || "扫码登录失败，请重新生成二维码。";
@@ -50,13 +49,13 @@ export function DriveQRLogin({
   /** Receives credentials keyed by the drive's credential fields. */
   onCredentials: (credentials: Record<string, string>) => void;
 }) {
-  const { show } = useToast();
   const [session, setSession] = useState<api.DriveLoginSession | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [starting, setStarting] = useState(false);
   const [pollingError, setPollingError] = useState("");
-  const latestRef = useRef({ onCredentials, show });
-  latestRef.current = { onCredentials, show };
+  const [startError, setStartError] = useState("");
+  const onCredentialsRef = useRef(onCredentials);
+  onCredentialsRef.current = onCredentials;
   const startControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => startControllerRef.current?.abort(), []);
@@ -69,11 +68,12 @@ export function DriveQRLogin({
     setSession(null);
     setProgress(null);
     setPollingError("");
+    setStartError("");
     try {
       const next = await api.startDriveLogin(kind, controller.signal);
       if (!controller.signal.aborted) setSession(next);
     } catch (error) {
-      if (!controller.signal.aborted) latestRef.current.show(errorMessage(error, "生成二维码失败"), "error");
+      if (!controller.signal.aborted) setStartError(errorMessage(error, "生成二维码失败"));
     } finally {
       if (!controller.signal.aborted) setStarting(false);
     }
@@ -118,9 +118,7 @@ export function DriveQRLogin({
         interval = result.intervalMs;
         if (result.state === "success") {
           finish({ state: "success" });
-          const { onCredentials, show } = latestRef.current;
-          onCredentials(result.credentials ?? {});
-          show("扫码成功，已填入登录凭据，保存后生效", "success");
+          onCredentialsRef.current(result.credentials ?? {});
           return;
         }
         if (result.state !== "waiting" && result.state !== "scanned") {
@@ -162,6 +160,10 @@ export function DriveQRLogin({
             {starting ? "生成中..." : session ? "重新生成二维码" : "生成二维码"}
           </button>
         </div>
+
+        {startError && (
+          <div className="admin-p123-qr__error" role="alert">{startError}</div>
+        )}
 
         {session && (
           <div className="admin-p123-qr__body">

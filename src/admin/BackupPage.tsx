@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { FileIcon } from "@/components/icons/FileIcon";
 import { ServerIcon } from "@/components/icons/ServerIcon";
-import { copyTextToClipboard } from "@/lib/clipboard";
+import { CopyButton } from "@/components/CopyButton";
 import { sha256Blob } from "@/lib/sha256";
 import * as api from "./api";
 import { useAuth } from "./AuthContext";
@@ -315,15 +315,18 @@ export function BackupPage() {
   );
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState("");
   const [backupSelection, setBackupSelection] = useState<api.BackupSelection>(
     EMPTY_BACKUP_SELECTION
   );
   const [expandedBackupId, setExpandedBackupId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<api.BackupRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [restoreTarget, setRestoreTarget] = useState<api.BackupRecord | null>(null);
   const [restoreText, setRestoreText] = useState("");
   const [restoreSubmitting, setRestoreSubmitting] = useState(false);
+  const [restoreError, setRestoreError] = useState("");
   const [restoring, setRestoring] = useState(false);
   const [restartManaged, setRestartManaged] = useState(true);
   const [restoreReport, setRestoreReport] = useState<api.RestoreReport | null>(null);
@@ -331,6 +334,7 @@ export function BackupPage() {
   const [sendURL, setSendURL] = useState("");
   const [sendToken, setSendToken] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const [receiveToken, setReceiveToken] = useState<api.BackupReceiveToken | null>(null);
   const [receiveTokenOpen, setReceiveTokenOpen] = useState(false);
   const [generatingReceiveToken, setGeneratingReceiveToken] = useState(false);
@@ -342,8 +346,10 @@ export function BackupPage() {
   const [resumeHint, setResumeHint] = useState<ResumeState | null>(() => readResumeState());
   const [cancelUploadOpen, setCancelUploadOpen] = useState(false);
   const [cancelingUpload, setCancelingUpload] = useState(false);
+  const [cancelUploadError, setCancelUploadError] = useState("");
   const [cancelBackupOpen, setCancelBackupOpen] = useState(false);
   const [cancelingBackup, setCancelingBackup] = useState(false);
+  const [cancelBackupError, setCancelBackupError] = useState("");
   const localFileInput = useRef<HTMLInputElement>(null);
   // One controller per upload run covers hashing, chunk requests and retry
   // waits, so pausing always stops the run that is actually live.
@@ -483,25 +489,34 @@ export function BackupPage() {
 
   function handleCreate() {
     setBackupSelection({ ...EMPTY_BACKUP_SELECTION });
+    setCreateError("");
     setCreateOpen(true);
+  }
+
+  function closeCreate() {
+    if (creating) return;
+    setCreateOpen(false);
+    setCreateError("");
   }
 
   async function handleConfirmCreate() {
     if (!Object.values(backupSelection).some(Boolean)) return;
     setCreating(true);
+    setCreateError("");
     try {
       await api.createBackup(backupSelection);
       setCreateOpen(false);
       show("备份任务已开始", "success");
       await backups.invalidate();
     } catch (error) {
-      show(error instanceof Error ? error.message : "创建备份失败", "error");
+      setCreateError(error instanceof Error ? error.message : "创建备份失败");
     } finally {
       setCreating(false);
     }
   }
 
   function toggleBackupSelection(key: keyof api.BackupSelection) {
+    setCreateError("");
     setBackupSelection((currentSelection) => ({
       ...currentSelection,
       [key]: !currentSelection[key],
@@ -511,32 +526,43 @@ export function BackupPage() {
   async function handleCancelBackup() {
     if (cancelingBackup) return;
     setCancelingBackup(true);
+    setCancelBackupError("");
     try {
       await api.cancelBackup();
       setCancelBackupOpen(false);
       show("正在取消备份任务", "info");
       await backups.invalidate();
     } catch (error) {
-      show(error instanceof Error ? error.message : "取消失败", "error");
+      setCancelBackupError(error instanceof Error ? error.message : "取消失败");
     } finally {
       setCancelingBackup(false);
     }
   }
 
+  function closeCancelBackup() {
+    setCancelBackupOpen(false);
+    setCancelBackupError("");
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError("");
     try {
       await api.deleteBackup(deleteTarget.id);
-      show("备份已删除", "success");
       setExpandedBackupId((current) => (current === deleteTarget.id ? "" : current));
       setDeleteTarget(null);
       await backups.invalidate();
     } catch (error) {
-      show(error instanceof Error ? error.message : "删除备份失败", "error");
+      setDeleteError(error instanceof Error ? error.message : "删除备份失败");
     } finally {
       setDeleting(false);
     }
+  }
+
+  function closeDelete() {
+    setDeleteTarget(null);
+    setDeleteError("");
   }
 
   async function handleCreateReceiveToken() {
@@ -552,15 +578,18 @@ export function BackupPage() {
     }
   }
 
-  async function handleCopyReceiveToken() {
-    if (!receiveToken) return;
-    const copied = await copyTextToClipboard(receiveToken.token);
-    show(copied ? "接收码已复制" : "复制失败，请手动复制", copied ? "success" : "error");
+  function closeSend() {
+    if (sending) return;
+    setSendTarget(null);
+    setSendURL("");
+    setSendToken("");
+    setSendError("");
   }
 
   async function handleSendBackup() {
     if (!sendTarget || sending) return;
     setSending(true);
+    setSendError("");
     try {
       await api.createBackupTransfer(sendTarget.id, {
         targetUrl: sendURL.trim(),
@@ -572,7 +601,7 @@ export function BackupPage() {
       show("服务器发送任务已创建", "success");
       await outgoing.invalidate();
     } catch (error) {
-      show(error instanceof Error ? error.message : "创建服务器发送任务失败", "error");
+      setSendError(error instanceof Error ? error.message : "创建服务器发送任务失败");
     } finally {
       setSending(false);
     }
@@ -757,6 +786,7 @@ export function BackupPage() {
   async function handleCancelUpload() {
     if (!upload || cancelingUpload) return;
     setCancelingUpload(true);
+    setCancelUploadError("");
     uploadRun.current?.abort();
     try {
       await api.cancelBackupUpload(upload.id);
@@ -767,10 +797,15 @@ export function BackupPage() {
       setCancelUploadOpen(false);
       show("迁移上传已取消并清理", "success");
     } catch (error) {
-      show(error instanceof Error ? error.message : "取消上传失败", "error");
+      setCancelUploadError(error instanceof Error ? error.message : "取消上传失败");
     } finally {
       setCancelingUpload(false);
     }
+  }
+
+  function closeCancelUpload() {
+    setCancelUploadOpen(false);
+    setCancelUploadError("");
   }
 
   async function handleRestore() {
@@ -779,6 +814,7 @@ export function BackupPage() {
       currentData ? { ...currentData, restoreProgress: undefined } : currentData
     );
     setRestoreSubmitting(true);
+    setRestoreError("");
     try {
       const result = await api.restoreBackup(restoreTarget.id, {
         confirmation: restoreText,
@@ -801,7 +837,7 @@ export function BackupPage() {
         setRestoring(true);
         show("连接暂时中断，正在确认恢复状态", "success");
       } else {
-        show(error instanceof Error ? error.message : "恢复失败", "error");
+        setRestoreError(error instanceof Error ? error.message : "恢复失败");
       }
     } finally {
       setRestoreSubmitting(false);
@@ -812,6 +848,7 @@ export function BackupPage() {
     if (restoreSubmitting || restoring) return;
     setRestoreTarget(null);
     setRestoreText("");
+    setRestoreError("");
   }
 
   const estimate = data?.estimate;
@@ -1279,7 +1316,8 @@ export function BackupPage() {
         danger
         hideIcon
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={closeDelete}
         onConfirm={handleDelete}
       />
       <ConfirmModal
@@ -1289,7 +1327,8 @@ export function BackupPage() {
         danger
         hideIcon
         loading={cancelingUpload}
-        onCancel={() => setCancelUploadOpen(false)}
+        error={cancelUploadError}
+        onCancel={closeCancelUpload}
         onConfirm={handleCancelUpload}
       />
       <ConfirmModal
@@ -1299,7 +1338,8 @@ export function BackupPage() {
         danger
         hideIcon
         loading={cancelingBackup}
-        onCancel={() => setCancelBackupOpen(false)}
+        error={cancelBackupError}
+        onCancel={closeCancelBackup}
         onConfirm={handleCancelBackup}
       />
 
@@ -1307,15 +1347,14 @@ export function BackupPage() {
         open={createOpen}
         title="选择备份内容"
         className="admin-modal--backup-create"
-        onClose={() => {
-          if (!creating) setCreateOpen(false);
-        }}
+        onClose={closeCreate}
+        error={createError}
         footer={
           <>
             <button
               type="button"
               className="admin-btn"
-              onClick={() => setCreateOpen(false)}
+              onClick={closeCreate}
               disabled={creating}
             >
               取消
@@ -1351,23 +1390,15 @@ export function BackupPage() {
         open={sendTarget !== null}
         title="发送到其它服务器"
         className="admin-modal--backup-transfer"
-        onClose={() => {
-          if (sending) return;
-          setSendTarget(null);
-          setSendURL("");
-          setSendToken("");
-        }}
+        onClose={closeSend}
+        error={sendError}
         footer={
           <>
             <button
               type="button"
               className="admin-btn"
               disabled={sending}
-              onClick={() => {
-                setSendTarget(null);
-                setSendURL("");
-                setSendToken("");
-              }}
+              onClick={closeSend}
             >
               取消
             </button>
@@ -1396,7 +1427,10 @@ export function BackupPage() {
               className="admin-input"
               type="url"
               value={sendURL}
-              onChange={(event) => setSendURL(event.target.value)}
+              onChange={(event) => {
+                setSendURL(event.target.value);
+                setSendError("");
+              }}
               placeholder="http://192.168.1.10:9191 或 https://target.example.com"
               autoComplete="url"
               disabled={sending}
@@ -1415,7 +1449,10 @@ export function BackupPage() {
             <textarea
               className="admin-input backup-transfer-token-input"
               value={sendToken}
-              onChange={(event) => setSendToken(event.target.value)}
+              onChange={(event) => {
+                setSendToken(event.target.value);
+                setSendError("");
+              }}
               placeholder="在目标服务器的备份页面生成并粘贴到这里"
               autoComplete="off"
               spellCheck={false}
@@ -1441,15 +1478,12 @@ export function BackupPage() {
           </span>
           <div className="backup-receive-code__value">
             <code>{receiveToken?.token}</code>
-            <button
-              type="button"
-              className="admin-btn"
-              onClick={handleCopyReceiveToken}
+            <CopyButton
+              icon={<Copy size={14} aria-hidden="true" />}
+              label="复制"
+              text={receiveToken?.token ?? ""}
               disabled={!receiveToken}
-            >
-              <Copy size={14} />
-              复制
-            </button>
+            />
           </div>
         </div>
       </Modal>
@@ -1459,6 +1493,7 @@ export function BackupPage() {
         title={restoring ? "应用恢复并重启服务" : "确认恢复"}
         className="admin-modal--backup-restore"
         onClose={closeRestore}
+        error={restoreError}
         footer={
           restoring ? undefined : (
             <>
@@ -1556,7 +1591,10 @@ export function BackupPage() {
               <input
                 className="admin-input"
                 value={restoreText}
-                onChange={(event) => setRestoreText(event.target.value)}
+                onChange={(event) => {
+                  setRestoreText(event.target.value);
+                  setRestoreError("");
+                }}
                 placeholder="确认恢复"
                 autoComplete="off"
               />

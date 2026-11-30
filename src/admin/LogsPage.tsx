@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Code2,
@@ -306,6 +307,9 @@ export function LogsPage() {
   const fullscreenActive = fullscreen && routeActive;
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<{ id: number; state: "copied" | "failed" } | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
   const inlineLogViewerSlotRef = useRef<HTMLDivElement>(null);
   const [logViewerHost] = useState<HTMLDivElement | null>(() => {
@@ -335,7 +339,12 @@ export function LogsPage() {
   } = useRuntimeLogs({ autoRefresh: autoRefresh && routeActive, filters });
   const searchPending = search.trim() !== deferredSearch || deferredSearch !== serverSearch;
   const logsBusy = loading || refreshing || loadingOlder || searchPending;
-  useEffect(() => () => downloadControllerRef.current?.abort(), []);
+  useEffect(() => () => {
+    downloadControllerRef.current?.abort();
+    if (copyFeedbackTimerRef.current !== null) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+  }, []);
   useAdminRouteRevalidation(() => {
     void reload();
   });
@@ -441,11 +450,14 @@ export function LogsPage() {
 
   async function copyLogLine(entry: api.AdminLogEntry) {
     const copied = await copyTextToClipboard(formatRawLine(entry));
-    if (copied) {
-      show("日志已复制", "success");
-      return;
+    setCopyFeedback({ id: entry.id, state: copied ? "copied" : "failed" });
+    if (copyFeedbackTimerRef.current !== null) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
     }
-    show("复制失败，请检查浏览器剪贴板权限", "error");
+    copyFeedbackTimerRef.current = window.setTimeout(() => {
+      copyFeedbackTimerRef.current = null;
+      setCopyFeedback(null);
+    }, copied ? 1800 : 2400);
   }
 
   async function downloadMatchingLogs() {
@@ -463,7 +475,6 @@ export function LogsPage() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(blobURL), 1000);
-      show("日志已导出", "success");
     } catch (downloadError) {
       if (!controller.signal.aborted) show(downloadError instanceof Error ? downloadError.message : "日志导出失败", "error");
     } finally {
@@ -475,16 +486,13 @@ export function LogsPage() {
   async function clearRuntimeLogs() {
     if (clearing) return;
     setClearing(true);
+    setClearError("");
     try {
       await api.clearLogs();
       resetAfterClear();
       setClearConfirmOpen(false);
-      show("后台文件日志已清空", "success");
-    } catch (clearError) {
-      show(
-        clearError instanceof Error ? clearError.message : "日志清空失败",
-        "error"
-      );
+    } catch (error) {
+      setClearError(error instanceof Error ? error.message : "日志清空失败");
     } finally {
       setClearing(false);
     }
@@ -708,7 +716,10 @@ export function LogsPage() {
                 type="button"
                 className="admin-btn is-danger"
                 disabled={clearing || (meta ? meta.totalCount === 0 : bufferedEntries.length === 0)}
-                onClick={() => setClearConfirmOpen(true)}
+                onClick={() => {
+                  setClearError("");
+                  setClearConfirmOpen(true);
+                }}
               >
                 <Trash2 size={16} />
                 {clearing ? "清空中…" : "清空日志"}
@@ -834,7 +845,15 @@ export function LogsPage() {
                               </>
                             )}
                           </div>
-                          <Tooltip label="复制日志">
+                          <Tooltip
+                            label={
+                              copyFeedback?.id === entry.id
+                                ? copyFeedback.state === "copied"
+                                  ? "已复制"
+                                  : "复制失败"
+                                : "复制日志"
+                            }
+                          >
                             <button
                               type="button"
                               className="admin-log-row__copy"
@@ -845,7 +864,15 @@ export function LogsPage() {
                               }}
                               onDoubleClick={(event) => event.stopPropagation()}
                             >
-                              <Copy size={13} aria-hidden="true" />
+                              {copyFeedback?.id === entry.id ? (
+                                copyFeedback.state === "copied" ? (
+                                  <Check size={13} aria-hidden="true" />
+                                ) : (
+                                  <X size={13} aria-hidden="true" />
+                                )
+                              ) : (
+                                <Copy size={13} aria-hidden="true" />
+                              )}
                             </button>
                           </Tooltip>
                         </div>
@@ -869,6 +896,13 @@ export function LogsPage() {
           )}
         </div>
 
+        <span className="sr-only" role="status" aria-live="polite">
+          {copyFeedback?.state === "copied"
+            ? "日志已复制"
+            : copyFeedback?.state === "failed"
+              ? "复制失败"
+              : ""}
+        </span>
     </section>
   );
 
@@ -891,7 +925,11 @@ export function LogsPage() {
         hideIcon
         modalClassName="admin-modal--logs-clear"
         loading={clearing}
-        onCancel={() => setClearConfirmOpen(false)}
+        error={clearError}
+        onCancel={() => {
+          setClearConfirmOpen(false);
+          setClearError("");
+        }}
         onConfirm={() => void clearRuntimeLogs()}
       />
     </>

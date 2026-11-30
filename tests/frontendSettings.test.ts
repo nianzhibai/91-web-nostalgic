@@ -73,8 +73,12 @@ test("switching to a third-party frontend is confirmed and failures keep the cur
   await act(async () => { fireEvent.click(view.getByRole("button", { name: "使用 community" })); });
   await act(async () => { fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "切换" })); });
   assert.deepEqual(writes(calls), [["/admin/api/frontend/activate", '{"id":"community@0.3.0"}']]);
+  // The failure stays in the open dialog so the switch can be retried in place.
+  const failed = view.getByRole("dialog");
+  assert.match(within(failed).getByRole("alert").textContent || "", /frontend requires API/);
+  await act(async () => { fireEvent.click(within(failed).getByRole("button", { name: "取消" })); });
   assert.equal(view.queryByRole("dialog"), null);
-  assert.match(view.getByRole("alert").textContent || "", /frontend requires API/);
+  assert.equal(view.queryByRole("alert"), null);
   assert.equal(view.getByRole("button", { name: "使用 community" }).hasAttribute("disabled"), false);
 });
 

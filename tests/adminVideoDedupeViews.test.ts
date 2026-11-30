@@ -75,6 +75,17 @@ test("duplicate reviews tab renders side-by-side comparisons and merge or dismis
   assert.match(reviewsTabSource, /不是重复/);
 });
 
+test("video dialog failures stay in their dialog and vanished rows need no success toast", () => {
+  assert.match(mergedTabSource, /setDeleteError\(error instanceof Error \? error\.message : "删除源文件失败"\)/);
+  assert.match(mergedTabSource, /<ConfirmModal[\s\S]*?error=\{deleteError\}/);
+  assert.match(mergedTabSource, /show\(mergedSourceDeleteConflictMessage\(error\), "info"\)/);
+  assert.match(reviewsTabSource, /setMergeError\(error instanceof Error \? error\.message : "合并失败"\)/);
+  assert.match(reviewsTabSource, /<ConfirmModal[\s\S]*?error=\{mergeError\}/);
+  assert.doesNotMatch(reviewsTabSource, /show\(`已将|已标记为不是重复/);
+  assert.match(videosPageSource, /setDeleteError\(e instanceof Error \? e\.message : "删除失败"\)/);
+  assert.doesNotMatch(videosPageSource, /"已删除视频"|已删除视频，并清理源文件/);
+});
+
 test("merged videos label every merge reason the backend records", () => {
   for (const reason of [
     "content_hash",

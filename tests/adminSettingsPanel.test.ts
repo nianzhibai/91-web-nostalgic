@@ -293,7 +293,7 @@ test("configuration panel follows the CLIProxy configuration workspace UI", () =
   assert.doesNotMatch(pageSource, /className="admin-config-tabs"/);
   assert.match(
     pageSource,
-    /aria-pressed=\{activeTab === "visual"\}[\s\S]*?disabled=\{loading \|\| saving\}/
+    /aria-pressed=\{activeTab === "visual"\}[\s\S]*?disabled=\{loading \|\| saving \|\| Boolean\(sourceError\)\}/
   );
   assert.match(
     pageSource,
@@ -368,6 +368,17 @@ test("configuration panel follows the CLIProxy configuration workspace UI", () =
     adminCss,
     /\.admin-config-picker-field--time\s*\{[^}]*width:\s*72px;[^}]*padding:\s*0 9px;/s
   );
+});
+
+test("configuration YAML and save failures stay beside the editor and diff dialog", () => {
+  // Parse errors live in the source editor's error area, not in toasts.
+  assert.doesNotMatch(pageSource, /show\("config\.yaml 当前无效|show\("请先修正 YAML 错误/);
+  assert.match(pageSource, /setSourceError\([^;]*\);\s*setActiveTab\("source"\);\s*return;/);
+  assert.match(sourceWorkspaceSource, /\{error && <p className="admin-config-source__hint is-error">\{error\}<\/p>\}/);
+  // A failed save keeps the diff open and reports there.
+  assert.match(pageSource, /setSaveError\(error instanceof Error \? error\.message : "保存配置失败"\)/);
+  assert.match(pageSource, /<LazyConfigDiffModal[\s\S]*?error=\{saveError\}/);
+  assert.match(diffModalSource, /<Modal[\s\S]*?error=\{error\}/);
   assert.match(adminCss, /\.admin-config-select--timezone\s*\{[^}]*width:\s*160px;/s);
   assert.match(
     adminCss,

@@ -37,7 +37,7 @@ import {
 } from "./drive/DriveComponents";
 import { StorageSummary } from "./drive/StorageSummary";
 import { DriveDetailLoading, DriveListSkeleton } from "./DrivesPageLoading";
-import { DriveForm } from "./drive/DriveForm";
+import { DriveForm, type DriveFormErrors } from "./drive/DriveForm";
 import { DriveDetailUnavailable } from "./drive/DriveDetailUnavailable";
 import {
   changedCredentialValues,
@@ -89,6 +89,10 @@ export function DrivesPage() {
   const [initialForm, setInitialForm] = useState<FormState>(emptyForm);
   const [createDriveTypeSelected, setCreateDriveTypeSelected] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [formErrors, setFormErrors] = useState<DriveFormErrors>({});
+  const [formErrorFocusRequest, setFormErrorFocusRequest] = useState(0);
+  const [driveDialogError, setDriveDialogError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [editingCredentialsId, setEditingCredentialsId] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [scanningAll, setScanningAll] = useState(false);
@@ -124,12 +128,17 @@ export function DrivesPage() {
 
   function refreshDriveList() { return refresh(); }
 
-  function openCreate() {
-    const nextForm = { ...emptyForm };
+  function openDriveModal(nextForm: FormState) {
     setForm(nextForm);
     setInitialForm(nextForm);
-    setCreateDriveTypeSelected(false);
+    setFormErrors({});
+    setDriveDialogError("");
     setModalOpen(true);
+  }
+
+  function openCreate() {
+    setCreateDriveTypeSelected(false);
+    openDriveModal({ ...emptyForm });
   }
 
   async function openEdit(d: api.AdminDrive) {
@@ -141,16 +150,13 @@ export function DrivesPage() {
         d.kind,
         result.credentials ?? {}
       );
-      const nextForm: FormState = {
+      openDriveModal({
         id: d.id,
         kind: d.kind,
         name: d.name,
         rootId: d.rootId,
         creds,
-      };
-      setForm(nextForm);
-      setInitialForm(nextForm);
-      setModalOpen(true);
+      });
     } catch (e) {
       show(e instanceof Error ? e.message : "加载网盘凭证失败", "error");
     } finally {
@@ -175,37 +181,26 @@ export function DrivesPage() {
 
   function handleFormChange(nextForm: FormState) {
     setForm(nextForm);
+    setFormErrors((errors) => withoutChangedFieldErrors(errors, form, nextForm));
+    setDriveDialogError("");
     if (!nextForm.id && !hasCreateFormChanges(nextForm)) {
       setInitialForm(nextForm);
     }
   }
 
+  function handleTypeSelected(selected: boolean) {
+    setCreateDriveTypeSelected(selected);
+    setDriveDialogError("");
+  }
+
   async function handleSave() {
     const name = form.name.trim();
-    if (!form.kind) {
-      show("请选择网盘类型", "error");
-      return;
-    }
-    if (!name) {
-      show("请填写网盘名称", "error");
-      return;
-    }
-    const credentialError = driveCredentialError(form.kind, form.creds, !form.id);
-    if (credentialError) {
-      show(credentialError, "error");
-      return;
-    }
-    if (!form.id) {
-      const missingField = credentialFields(form.kind).find(
-        (field) =>
-          field.required &&
-          !((form.creds[field.key] ?? field.defaultValue ?? "").trim())
-      );
-      if (missingField) {
-        show(`请填写${missingField.label}`, "error");
-        return;
-      }
-    }
+    const validation = validateDriveForm(form);
+    const hasFieldErrors = Object.keys(validation.fields).length > 0;
+    setFormErrors(validation.fields);
+    setDriveDialogError(validation.message);
+    if (hasFieldErrors) setFormErrorFocusRequest((request) => request + 1);
+    if (hasFieldErrors || validation.message) return;
     const editing = Boolean(form.id);
     const driveID = editing
       ? form.id
@@ -238,24 +233,28 @@ export function DrivesPage() {
         show(`已保存，但 driver 初始化失败：${resp.warning}`, "error");
       } else if (resp.deferred) {
         show(resp.message || "已保存，将在当前网盘任务结束后生效", "success");
-      } else {
-        show("已保存并生效", "success");
       }
       detail.accept(resp.snapshot);
       setModalOpen(false);
       setInitialForm(form);
       refresh();
     } catch (e) {
-      show(e instanceof Error ? e.message : "保存失败", "error");
+      setDriveDialogError(e instanceof Error ? e.message : "保存失败");
     } finally {
       setSaving(false);
     }
+  }
+
+  function selectDeleteTarget(d: api.AdminDrive | null) {
+    setDeleteTarget(d);
+    setDeleteError("");
   }
 
   async function confirmDeleteDrive() {
     if (!deleteTarget) return;
     const d = deleteTarget;
     setDeletingId(d.id);
+    setDeleteError("");
     try {
       const resp = await api.deleteDrive(d.id, { deleteVideos: true });
       show(`已删除，并清理 ${resp.deletedVideos ?? 0} 个视频`, "success");
@@ -265,7 +264,7 @@ export function DrivesPage() {
       }
       refresh();
     } catch (e) {
-      show(e instanceof Error ? e.message : "删除失败", "error");
+      setDeleteError(e instanceof Error ? e.message : "删除失败");
     } finally {
       setDeletingId("");
     }
@@ -380,6 +379,7 @@ export function DrivesPage() {
         title={editingExistingDrive ? "编辑凭证" : "添加网盘"}
         className="admin-modal--drive-form"
         onClose={requestCloseDriveModal}
+        error={driveDialogError}
         footer={form.id || createDriveTypeSelected ? (
           <>
             <button type="button" className="admin-btn" onClick={requestCloseDriveModal}>
@@ -400,13 +400,16 @@ export function DrivesPage() {
           form={form}
           onChange={handleFormChange}
           isEdit={editingExistingDrive}
-          onTypeSelected={setCreateDriveTypeSelected}
+          onTypeSelected={handleTypeSelected}
+          errors={formErrors}
+          errorFocusRequest={formErrorFocusRequest}
         />
       </Modal>
       <DeleteDriveModal
         drive={deleteTarget}
         deleting={deletingId === deleteTarget?.id}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={() => selectDeleteTarget(null)}
         onConfirm={confirmDeleteDrive}
       />
       <ConfirmModal
@@ -543,7 +546,7 @@ export function DrivesPage() {
                     "编辑凭证"
                   )}
                 </button>
-                <button type="button" className="admin-btn admin-detail-actions__danger" onClick={() => setDeleteTarget(d)}>
+                <button type="button" className="admin-btn admin-detail-actions__danger" onClick={() => selectDeleteTarget(d)}>
                   删除网盘
                 </button>
               </div>
@@ -737,6 +740,46 @@ export function DrivesPage() {
       {driveDialogs}
     </section>
   );
+}
+
+/**
+ * Save-time checks. Problems owned by one control land on that field; a rule
+ * spanning several fields becomes the dialog's message.
+ */
+function validateDriveForm(form: FormState): { fields: DriveFormErrors; message: string } {
+  if (!form.kind) return { fields: {}, message: "请选择网盘类型" };
+  const fields: DriveFormErrors = {};
+  let message = "";
+  if (!form.name.trim()) fields.name = "请填写网盘名称";
+  if (!form.id) {
+    for (const field of credentialFields(form.kind)) {
+      if (field.required && !((form.creds[field.key] ?? field.defaultValue ?? "").trim())) {
+        fields[field.key] = `请填写${field.label}`;
+      }
+    }
+  }
+  const credentialIssue = driveCredentialError(form.kind, form.creds, !form.id);
+  if (credentialIssue?.field) {
+    fields[credentialIssue.field] ??= credentialIssue.message;
+  } else if (credentialIssue) {
+    message = credentialIssue.message;
+  }
+  return { fields, message };
+}
+
+/** A field's error stays until that field changes; switching type resets them all. */
+function withoutChangedFieldErrors(
+  errors: DriveFormErrors,
+  prev: FormState,
+  next: FormState
+): DriveFormErrors {
+  if (prev.kind !== next.kind) return {};
+  const remaining = { ...errors };
+  if (prev.name !== next.name) delete remaining.name;
+  for (const key of Object.keys(remaining)) {
+    if ((prev.creds[key] ?? "") !== (next.creds[key] ?? "")) delete remaining[key];
+  }
+  return remaining;
 }
 
 function sameForm(a: FormState, b: FormState): boolean {

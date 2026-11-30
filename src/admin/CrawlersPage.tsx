@@ -63,6 +63,7 @@ export function CrawlersPage() {
   const [editorTarget, setEditorTarget] = useState<api.AdminCrawler | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<api.AdminCrawler | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const { show } = useToast();
 
   function beginAction(id: string, action: CrawlerAction) {
@@ -157,7 +158,6 @@ export function CrawlersPage() {
     setList((prev) => prev.map((item) => (item.id === crawler.id ? { ...item, paused: next } : item)));
     try {
       await api.setCrawlerPaused(crawler.id, next);
-      show(next ? "已暂停该爬虫的凌晨抓取" : "已恢复该爬虫的凌晨抓取", "success");
     } catch (e) {
       setList(prev => prev.map(item => item.id === crawler.id ? { ...item, paused: crawler.paused } : item));
       show(e instanceof Error ? e.message : "切换暂停状态失败", "error");
@@ -167,8 +167,14 @@ export function CrawlersPage() {
     }
   }
 
+  function selectDeleteTarget(crawler: api.AdminCrawler | null) {
+    setDeleteError("");
+    setDeleteTarget(crawler);
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
+    setDeleteError("");
     setDeleting(true);
     try {
       const resp = await api.deleteCrawler(deleteTarget.id);
@@ -177,11 +183,11 @@ export function CrawlersPage() {
       } else {
         show(`已删除爬虫，并清理 ${resp.deletedVideos} 个本地视频`, "success");
       }
-      setDeleteTarget(null);
+      selectDeleteTarget(null);
       if (detailTargetId === deleteTarget.id) setDetailTargetId("");
       await refresh();
     } catch (e) {
-      show(e instanceof Error ? e.message : "删除失败", "error");
+      setDeleteError(e instanceof Error ? e.message : "删除失败");
     } finally {
       setDeleting(false);
     }
@@ -229,7 +235,7 @@ export function CrawlersPage() {
                   }}
                   onDelete={() => {
                     setDetailTargetId("");
-                    setDeleteTarget(crawler);
+                    selectDeleteTarget(crawler);
                   }}
                   onTogglePaused={() => togglePaused(crawler)}
                 />
@@ -270,7 +276,8 @@ export function CrawlersPage() {
         plainConfirm
         hideIcon
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={() => selectDeleteTarget(null)}
         onConfirm={confirmDelete}
       />
     </section>
@@ -487,8 +494,15 @@ function CrawlerEditorModal({
   const [replacingScript, setReplacingScript] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<api.CrawlerDryRunResult | null>(null);
+  const [testError, setTestError] = useState("");
   const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  // Field validation stays next to the owning control; request errors stay inside the dialog.
+  const [scriptError, setScriptError] = useState("");
+  const [urlError, setURLError] = useState("");
+  const [targetError, setTargetError] = useState("");
+  const [dialogError, setDialogError] = useState("");
+  const [sourceUpdated, setSourceUpdated] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { show } = useToast();
   const busy = importing || testing || saving;
@@ -507,28 +521,61 @@ function CrawlerEditorModal({
 
   function set<K extends keyof CrawlerEditorForm>(key: K, value: CrawlerEditorForm[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+    setDialogError("");
+  }
+
+  function clearTest() {
+    setTestResult(null);
+    setTestError("");
+  }
+
+  function changeImportMode(next: "file" | "url") {
+    setImportMode(next);
+    setScriptError("");
+    setURLError("");
+  }
+
+  function changeScriptURL(next: string) {
+    setScriptURL(next);
+    setURLError("");
+    setDialogError("");
+  }
+
+  function beginReplace() {
+    setScriptURL(form.scriptSourceUrl);
+    changeImportMode(form.scriptSourceUrl ? "url" : "file");
+    setSourceUpdated(false);
+    setDialogError("");
+    setReplacingScript(true);
   }
 
   function cancelReplace() {
     setScriptURL("");
+    setScriptError("");
+    setURLError("");
+    setDialogError("");
+    setReplacingScript(false);
+  }
+
+  function applyImportedScript(script: api.ImportCrawlerScriptResult) {
+    setForm((prev) => editorFormWithImportedScript(prev, script));
+    clearTest();
     setReplacingScript(false);
   }
 
   async function importFile(file: File | null | undefined) {
     if (!file || busy) return;
+    setDialogError("");
     if (!file.name.toLowerCase().endsWith(".py")) {
-      show("仅支持 .py 脚本文件", "error");
+      setScriptError("仅支持 .py 脚本文件");
       return;
     }
+    setScriptError("");
     setImporting(true);
     try {
-      const resp = await api.importCrawlerScriptFile(file);
-      setForm((prev) => editorFormWithImportedScript(prev, resp));
-      setTestResult(null);
-      setReplacingScript(false);
-      show("脚本已导入", "success");
+      applyImportedScript(await api.importCrawlerScriptFile(file));
     } catch (e) {
-      show(e instanceof Error ? e.message : "导入失败", "error");
+      setDialogError(e instanceof Error ? e.message : "导入失败");
     } finally {
       setImporting(false);
     }
@@ -536,21 +583,20 @@ function CrawlerEditorModal({
 
   async function importURL() {
     if (busy) return;
+    setDialogError("");
     const url = scriptURL.trim();
     if (!url) {
-      show("请填写链接", "error");
+      setURLError("请填写链接");
       return;
     }
+    setScriptError("");
     setImporting(true);
     try {
       const resp = await api.importCrawlerScriptURL(url);
-      setForm((prev) => editorFormWithImportedScript(prev, { ...resp, sourceUrl: resp.sourceUrl || url }));
+      applyImportedScript({ ...resp, sourceUrl: resp.sourceUrl || url });
       setScriptURL("");
-      setTestResult(null);
-      setReplacingScript(false);
-      show("脚本已导入", "success");
     } catch (e) {
-      show(e instanceof Error ? e.message : "导入失败", "error");
+      setDialogError(e instanceof Error ? e.message : "导入失败");
     } finally {
       setImporting(false);
     }
@@ -560,14 +606,15 @@ function CrawlerEditorModal({
     if (busy) return;
     const url = form.scriptSourceUrl.trim();
     if (!url) return;
+    setDialogError("");
+    setSourceUpdated(false);
     setImporting(true);
     try {
       const resp = await api.importCrawlerScriptURL(url);
-      setForm((prev) => editorFormWithImportedScript(prev, { ...resp, sourceUrl: resp.sourceUrl || url }));
-      setTestResult(null);
-      show("已从原链接拉取最新脚本", "success");
+      applyImportedScript({ ...resp, sourceUrl: resp.sourceUrl || url });
+      setSourceUpdated(true);
     } catch (e) {
-      show(e instanceof Error ? e.message : "从原链接更新失败", "error");
+      setDialogError(e instanceof Error ? e.message : "从原链接更新失败");
     } finally {
       setImporting(false);
     }
@@ -577,25 +624,17 @@ function CrawlerEditorModal({
     if (busy) return;
     const scriptPath = form.scriptPath.trim();
     if (!scriptPath) {
-      show("请先导入爬虫脚本", "error");
+      setScriptError("请先导入爬虫脚本");
       return;
     }
-    if (feedError) {
-      show(feedError, "error");
-      return;
-    }
+    if (feedError) return;
+    setDialogError("");
     setTesting(true);
-    setTestResult(null);
+    clearTest();
     try {
-      const result = await api.testCrawlerScript({ scriptPath, proxy: form.proxy.trim(), selectedFeedId: form.selectedFeedId });
-      setTestResult(result);
-      if (result.ok) {
-        show(crawlerTestSummary(result), "success");
-      } else {
-        show(crawlerTestFailure(result) || "测试失败", "error");
-      }
+      setTestResult(await api.testCrawlerScript({ scriptPath, proxy: form.proxy.trim(), selectedFeedId: form.selectedFeedId }));
     } catch (e) {
-      show(e instanceof Error ? e.message : "测试失败", "error");
+      setTestError(e instanceof Error ? e.message : "测试失败");
     } finally {
       setTesting(false);
     }
@@ -604,18 +643,16 @@ function CrawlerEditorModal({
   async function save() {
     if (busy) return;
     if (!form.scriptPath.trim()) {
-      show("请先导入爬虫脚本", "error");
+      setScriptError("请先导入爬虫脚本");
       return;
     }
-    if (feedError) {
-      show(feedError, "error");
-      return;
-    }
+    if (feedError) return;
     const target = form.targetNew.trim();
     if (target && (!/^\d+$/.test(target) || Number(target) < 1)) {
-      show("每次新增视频数需为正整数", "error");
+      setTargetError("每次新增视频数需为正整数");
       return;
     }
+    setDialogError("");
     setSaving(true);
     try {
       const resp = await api.upsertCrawler({
@@ -632,12 +669,10 @@ function CrawlerEditorModal({
         show(`已保存，但初始化失败：${resp.warning}`, "error");
       } else if (resp.deferred) {
         show(resp.message || "已保存，将在当前爬虫任务结束后生效", "success");
-      } else {
-        show("已保存并生效", "success");
       }
       onSaved();
     } catch (e) {
-      show(e instanceof Error ? e.message : "保存失败", "error");
+      setDialogError(e instanceof Error ? e.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -655,6 +690,7 @@ function CrawlerEditorModal({
       open={open}
       title={isEdit ? "编辑爬虫" : "添加爬虫"}
       onClose={requestClose}
+      error={dialogError}
       className="admin-modal--crawler"
       footer={
         <>
@@ -712,11 +748,7 @@ function CrawlerEditorModal({
                         type="button"
                         className="admin-btn"
                         disabled={busy}
-                        onClick={() => {
-                          setScriptURL(form.scriptSourceUrl);
-                          setImportMode(form.scriptSourceUrl ? "url" : "file");
-                          setReplacingScript(true);
-                        }}
+                        onClick={beginReplace}
                       >
                         替换脚本文件
                       </button>
@@ -732,6 +764,12 @@ function CrawlerEditorModal({
                           </button>
                         </Tooltip>
                       )}
+                      {sourceUpdated && (
+                        <span className="admin-crawler-source-note" role="status">
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          已拉取最新脚本
+                        </span>
+                      )}
                     </>
                   )}
                 </div>
@@ -741,16 +779,16 @@ function CrawlerEditorModal({
             {showImportArea && (
               <div className="admin-crawler-import-box">
                 <div className="admin-crawler-import-methods" role="group" aria-label="脚本导入方式">
-                  <button type="button" aria-pressed={importMode === "file"} disabled={busy} onClick={() => setImportMode("file")}>
+                  <button type="button" aria-pressed={importMode === "file"} disabled={busy} onClick={() => changeImportMode("file")}>
                     <Upload size={14} aria-hidden="true" />本地文件
                   </button>
-                  <button type="button" aria-pressed={importMode === "url"} disabled={busy} onClick={() => setImportMode("url")}>
+                  <button type="button" aria-pressed={importMode === "url"} disabled={busy} onClick={() => changeImportMode("url")}>
                     <Link2 size={14} aria-hidden="true" />脚本链接
                   </button>
                 </div>
                 {importMode === "file" ? (
                   <div
-                    className={`admin-crawler-dropzone${dragOver ? " is-dragover" : ""}${busy ? " is-busy" : ""}`}
+                    className={`admin-crawler-dropzone${dragOver ? " is-dragover" : ""}${busy ? " is-busy" : ""}${scriptError ? " is-invalid" : ""}`}
                     role="button"
                     aria-label="上传爬虫脚本"
                     aria-disabled={busy}
@@ -782,10 +820,12 @@ function CrawlerEditorModal({
                     <input
                       id="crawler-script-url"
                       type="url"
-                      className="admin-input"
+                      className={`admin-input${urlError ? " is-invalid" : ""}`}
                       value={scriptURL}
                       placeholder="https://example.com/crawler.py"
-                      onChange={(e) => setScriptURL(e.target.value)}
+                      aria-invalid={Boolean(urlError) || undefined}
+                      aria-describedby={urlError ? "crawler-script-url-error" : undefined}
+                      onChange={(e) => changeScriptURL(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();
@@ -794,12 +834,18 @@ function CrawlerEditorModal({
                       }}
                       disabled={busy}
                     />
+                    {urlError && (
+                      <p id="crawler-script-url-error" className="admin-field-error" role="alert">
+                        {urlError}
+                      </p>
+                    )}
                     <button className="admin-btn" type="button" onClick={importURL} disabled={busy || !scriptURL.trim()}>
                       {importing && <LoaderCircle size={14} className="admin-spin" aria-hidden="true" />}
                       {importing ? "导入中..." : "导入脚本"}
                     </button>
                   </div>
                 )}
+                {scriptError && <p className="admin-crawler-field-error" role="alert">{scriptError}</p>}
               </div>
             )}
           </section>
@@ -823,7 +869,7 @@ function CrawlerEditorModal({
                     options={form.feeds.map(feed => ({ value: feed.id, label: feed.label }))}
                     onValueChange={(feedId) => {
                       set("selectedFeedId", feedId);
-                      setTestResult(null);
+                      clearTest();
                     }}
                   />
                 </div>
@@ -834,13 +880,24 @@ function CrawlerEditorModal({
                       id="crawler-target"
                       type="number"
                       min={1}
+                      className={targetError ? "is-invalid" : undefined}
+                      aria-invalid={Boolean(targetError) || undefined}
+                      aria-describedby={targetError ? "crawler-target-error" : undefined}
                       value={form.targetNew}
                       disabled={busy}
-                      onChange={(e) => set("targetNew", e.target.value)}
+                      onChange={(e) => {
+                        set("targetNew", e.target.value);
+                        setTargetError("");
+                      }}
                       placeholder="10"
                     />
                     <span aria-hidden="true">条</span>
                   </div>
+                  {targetError && (
+                    <p id="crawler-target-error" className="admin-field-error" role="alert">
+                      {targetError}
+                    </p>
+                  )}
                 </div>
               </div>
               {feedError && <p id="crawler-feed-error" className="admin-crawler-field-error" role="alert">{feedError}</p>}
@@ -862,7 +919,7 @@ function CrawlerEditorModal({
                     value={form.proxy}
                     onChange={(e) => {
                       set("proxy", e.target.value);
-                      setTestResult(null);
+                      clearTest();
                     }}
                   />
                 </div>
@@ -890,6 +947,11 @@ function CrawlerEditorModal({
             </button>
           </header>
           {testResult && <CrawlerTestResult result={testResult} />}
+          {testError && (
+            <div className="admin-crawler-test-result is-error" role="alert">
+              <div className="admin-crawler-test-result__error">{testError}</div>
+            </div>
+          )}
         </section>
       </div>
       <ConfirmModal

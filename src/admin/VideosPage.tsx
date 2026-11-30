@@ -479,6 +479,7 @@ function CurrentVideosTab({
   const [deletingAction, setDeletingAction] = useState<DeleteScopeAction | null>(null);
   const [deleteSource, setDeleteSource] = useState(false);
   const [deletePreview, setDeletePreview] = useState<DeletePreviewState | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [regenPreviewById, setRegenPreviewById] = useState<Record<string, RegenPreviewState>>({});
   const pageSize = useVideosPageSize(
     DESKTOP_CURRENT_VIDEOS_PAGE_SIZE,
@@ -563,15 +564,12 @@ function CurrentVideosTab({
   const allPageSelected =
     listItems.length > 0 && listItems.every((video) => selectedIds.has(video.id));
 
+  // Failures propagate to the edit dialog that triggered the regeneration.
   async function handleRegen(v: api.AdminVideo) {
-    try {
-      await api.regenPreview(v.id);
-      trackRegeneratingPreview([v]);
-      void videos.invalidate();
-      show("已触发预览视频重生", "success");
-    } catch (e) {
-      show(e instanceof Error ? e.message : "触发失败", "error");
-    }
+    await api.regenPreview(v.id);
+    trackRegeneratingPreview([v]);
+    void videos.invalidate();
+    show("已触发预览视频重生", "success");
   }
 
   async function handleBatchDelete() {
@@ -599,7 +597,7 @@ function CurrentVideosTab({
     return !!regenPreviewById[v.id] || v.previewStatus === REGEN_PREVIEW_STATUS;
   }
 
-  function finishSingleVideoDelete(target: api.AdminVideo, deletedSource: boolean) {
+  function finishSingleVideoDelete(target: api.AdminVideo) {
     setDeleteTarget(null);
     setDeleteSource(false);
     setDeletePreview(null);
@@ -608,7 +606,6 @@ function CurrentVideosTab({
       next.delete(target.id);
       return next;
     });
-    show(deletedSource ? "已删除视频，并清理源文件" : "已删除视频", "success");
     void videos.invalidate();
     if (videos.ready && listItems.length === 1 && page > 1) {
       setPage((p) => Math.max(1, p - 1));
@@ -618,7 +615,7 @@ function CurrentVideosTab({
   function applySourceDeletionOutcome(target: api.AdminVideo, outcome: SourceDeletionOutcome) {
     switch (outcome.status) {
       case "deleted":
-        finishSingleVideoDelete(target, outcome.deletedSource);
+        finishSingleVideoDelete(target);
         return;
       case "choose":
         setDeleteTarget(null);
@@ -637,15 +634,16 @@ function CurrentVideosTab({
     if (!deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
+    setDeleteError("");
     try {
       if (deleteSource) {
         applySourceDeletionOutcome(target, await deleteVideoWithSources(target.id));
       } else {
-        const result = await deleteVideo(target.id, { deleteSource: false });
-        finishSingleVideoDelete(target, result.deletedSource);
+        await deleteVideo(target.id, { deleteSource: false });
+        finishSingleVideoDelete(target);
       }
     } catch (e) {
-      show(e instanceof Error ? e.message : "删除失败", "error");
+      setDeleteError(e instanceof Error ? e.message : "删除失败");
     } finally {
       setDeleting(false);
     }
@@ -656,17 +654,24 @@ function CurrentVideosTab({
     const { target, preview } = deletePreview;
     setDeleting(true);
     setDeletingAction(includeDuplicates ? "all" : "current");
+    setDeleteError("");
     try {
       applySourceDeletionOutcome(
         target,
         await deleteVideoWithSources(target.id, { preview, includeDuplicates })
       );
     } catch (e) {
-      show(e instanceof Error ? e.message : "删除失败", "error");
+      setDeleteError(e instanceof Error ? e.message : "删除失败");
     } finally {
       setDeleting(false);
       setDeletingAction(null);
     }
+  }
+
+  function closeDeletePreview() {
+    if (deleting) return;
+    setDeletePreview(null);
+    setDeleteError("");
   }
 
   function videoLabel(id: string, plan?: SourceDeletionPlan) {
@@ -780,6 +785,9 @@ function CurrentVideosTab({
     setPage(1);
   }, [setPage]);
 
+  const draftFilterErrors = videoFilterErrors(draftFilters, localDateInputValue(new Date()));
+  const draftFiltersValid = Object.keys(draftFilterErrors).length === 0;
+
   function openAdvancedFilters() {
     setDraftFilters({ ...appliedFilters });
     setAdvancedFiltersOpen(true);
@@ -787,22 +795,7 @@ function CurrentVideosTab({
 
   function applyAdvancedFilters(e: React.FormEvent) {
     e.preventDefault();
-    const today = localDateInputValue(new Date());
-    if (
-      dateIsAfter(draftFilters.createdFrom, today) ||
-      dateIsAfter(draftFilters.createdTo, today)
-    ) {
-      show("入库时间不能超过当天", "error");
-      return;
-    }
-    if (dateRangeIsReversed(draftFilters.createdFrom, draftFilters.createdTo)) {
-      show("入库时间开始日期不能晚于结束日期", "error");
-      return;
-    }
-    if (numberRangeIsReversed(draftFilters.durationMinMinutes, draftFilters.durationMaxMinutes)) {
-      show("视频时长最短值不能大于最长值", "error");
-      return;
-    }
+    if (!draftFiltersValid) return;
     setAppliedFilters({ ...draftFilters });
     setPage(1);
     setAdvancedFiltersOpen(false);
@@ -851,7 +844,12 @@ function CurrentVideosTab({
               <button type="button" className="admin-btn" onClick={() => setAdvancedFiltersOpen(false)}>
                 取消
               </button>
-              <button type="submit" form="admin-video-advanced-filters" className="admin-btn is-primary">
+              <button
+                type="submit"
+                form="admin-video-advanced-filters"
+                className="admin-btn is-primary"
+                disabled={!draftFiltersValid}
+              >
                 应用
               </button>
             </div>
@@ -860,6 +858,7 @@ function CurrentVideosTab({
       >
         <AdvancedVideoFilters
           value={draftFilters}
+          errors={draftFilterErrors}
           onChange={setDraftFilters}
           onSubmit={applyAdvancedFilters}
         />
@@ -970,9 +969,11 @@ function CurrentVideosTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--video-delete-flat"
         loading={deleting}
+        error={deleteError}
         onCancel={() => {
           setDeleteTarget(null);
           setDeleteSource(false);
+          setDeleteError("");
         }}
         onConfirm={confirmDeleteVideo}
       >
@@ -1007,16 +1008,15 @@ function CurrentVideosTab({
         open={deletePreview !== null}
         title="确认删除源文件范围"
         className="admin-modal--delete-confirm admin-modal--video-delete-preview"
-        onClose={() => {
-          if (!deleting) setDeletePreview(null);
-        }}
+        error={deleteError}
+        onClose={closeDeletePreview}
         footer={
           <>
             <button
               type="button"
               className="admin-btn"
               disabled={deleting}
-              onClick={() => setDeletePreview(null)}
+              onClick={closeDeletePreview}
             >
               取消
             </button>
@@ -1220,10 +1220,12 @@ function BlacklistTab({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [removeTarget, setRemoveTarget] = useState<api.AdminDeletedVideo | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState("");
   const [sourceDeleteOpen, setSourceDeleteOpen] = useState(false);
   const [sourceDeleteTarget, setSourceDeleteTarget] = useState<api.AdminDeletedVideo | null>(null);
   const [batchSourceDeleteOpen, setBatchSourceDeleteOpen] = useState(false);
   const [sourceDeleteStarting, setSourceDeleteStarting] = useState(false);
+  const [sourceDeleteError, setSourceDeleteError] = useState("");
   const pageSize = useVideosPageSize(
     DESKTOP_BLACKLIST_PAGE_SIZE,
     MOBILE_BLACKLIST_PAGE_SIZE
@@ -1289,6 +1291,7 @@ function BlacklistTab({
     if (!removeTarget) return;
     const target = removeTarget;
     setRemoving(true);
+    setRemoveError("");
     try {
       await api.removeBlacklist(target.id);
       setRemoveTarget(null);
@@ -1312,7 +1315,7 @@ function BlacklistTab({
         setPage((p) => Math.max(1, p - 1));
       }
     } catch (e) {
-      show(e instanceof Error ? e.message : "操作失败", "error");
+      setRemoveError(e instanceof Error ? e.message : "操作失败");
     } finally {
       setRemoving(false);
     }
@@ -1324,6 +1327,7 @@ function BlacklistTab({
     startedMessage: string
   ) {
     setSourceDeleteStarting(true);
+    setSourceDeleteError("");
     try {
       const result = await api.startBlacklistSourceDelete(options);
       setSourceDeleteStatus(result.status);
@@ -1334,7 +1338,7 @@ function BlacklistTab({
       onAccepted();
       show(startedMessage, "info");
     } catch (e) {
-      show(e instanceof Error ? e.message : "启动删除任务失败", "error");
+      setSourceDeleteError(e instanceof Error ? e.message : "启动删除任务失败");
     } finally {
       setSourceDeleteStarting(false);
     }
@@ -1591,7 +1595,11 @@ function BlacklistTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--source-delete-flat"
         loading={sourceDeleteStarting}
-        onCancel={() => setSourceDeleteOpen(false)}
+        error={sourceDeleteError}
+        onCancel={() => {
+          setSourceDeleteOpen(false);
+          setSourceDeleteError("");
+        }}
         onConfirm={confirmSourceDeleteAll}
       />
 
@@ -1605,7 +1613,11 @@ function BlacklistTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--source-delete-flat"
         loading={sourceDeleteStarting}
-        onCancel={() => setSourceDeleteTarget(null)}
+        error={sourceDeleteError}
+        onCancel={() => {
+          setSourceDeleteTarget(null);
+          setSourceDeleteError("");
+        }}
         onConfirm={confirmSourceDeleteTarget}
       />
 
@@ -1619,7 +1631,11 @@ function BlacklistTab({
         centerMessage
         modalClassName="admin-modal--delete-confirm admin-modal--source-delete-flat"
         loading={sourceDeleteStarting}
-        onCancel={() => setBatchSourceDeleteOpen(false)}
+        error={sourceDeleteError}
+        onCancel={() => {
+          setBatchSourceDeleteOpen(false);
+          setSourceDeleteError("");
+        }}
         onConfirm={confirmBatchSourceDelete}
       />
 
@@ -1636,7 +1652,11 @@ function BlacklistTab({
         confirmText="确认"
         centerMessage
         loading={removing}
-        onCancel={() => setRemoveTarget(null)}
+        error={removeError}
+        onCancel={() => {
+          setRemoveTarget(null);
+          setRemoveError("");
+        }}
         onConfirm={confirmRemove}
       />
     </div>
@@ -1647,10 +1667,12 @@ function BlacklistTab({
 
 function AdvancedVideoFilters({
   value,
+  errors,
   onChange,
   onSubmit,
 }: {
   value: VideoAdvancedFilterValues;
+  errors: VideoFilterErrors;
   onChange: (value: VideoAdvancedFilterValues) => void;
   onSubmit: (event: React.FormEvent) => void;
 }) {
@@ -1679,13 +1701,20 @@ function AdvancedVideoFilters({
               )}
               <input
                 type="date"
-                className={!value.createdFrom ? "is-empty" : undefined}
+                className={[!value.createdFrom ? "is-empty" : "", errors.createdFrom ? "is-invalid" : ""].filter(Boolean).join(" ") || undefined}
                 aria-label="入库开始日期"
+                aria-invalid={Boolean(errors.createdFrom) || undefined}
+                aria-describedby={errors.createdFrom ? "admin-video-filter-created-from-error" : undefined}
                 value={value.createdFrom}
                 max={earlierDateInputValue(value.createdTo, today)}
                 onClick={(event) => openNativeDatePicker(event.currentTarget)}
                 onChange={(event) => updateField("createdFrom", event.target.value)}
               />
+              {errors.createdFrom && (
+                <span id="admin-video-filter-created-from-error" className="admin-field-error" role="alert">
+                  {errors.createdFrom}
+                </span>
+              )}
             </label>
             <span className="admin-video-advanced-range__separator">至</span>
             <label>
@@ -1696,14 +1725,21 @@ function AdvancedVideoFilters({
               )}
               <input
                 type="date"
-                className={!value.createdTo ? "is-empty" : undefined}
+                className={[!value.createdTo ? "is-empty" : "", errors.createdTo ? "is-invalid" : ""].filter(Boolean).join(" ") || undefined}
                 aria-label="入库截止日期"
+                aria-invalid={Boolean(errors.createdTo) || undefined}
+                aria-describedby={errors.createdTo ? "admin-video-filter-created-to-error" : undefined}
                 value={value.createdTo}
                 min={value.createdFrom || undefined}
                 max={today}
                 onClick={(event) => openNativeDatePicker(event.currentTarget)}
                 onChange={(event) => updateField("createdTo", event.target.value)}
               />
+              {errors.createdTo && (
+                <span id="admin-video-filter-created-to-error" className="admin-field-error" role="alert">
+                  {errors.createdTo}
+                </span>
+              )}
             </label>
           </div>
         </fieldset>
@@ -1714,7 +1750,10 @@ function AdvancedVideoFilters({
             <label>
               <input
                 type="number"
+                className={errors.durationMinMinutes ? "is-invalid" : undefined}
                 aria-label="视频最短时长（分钟）"
+                aria-invalid={Boolean(errors.durationMinMinutes) || undefined}
+                aria-describedby={errors.durationMinMinutes ? "admin-video-filter-duration-min-error" : undefined}
                 min={1}
                 max={525600}
                 step={1}
@@ -1723,12 +1762,20 @@ function AdvancedVideoFilters({
                 value={value.durationMinMinutes}
                 onChange={(event) => updateField("durationMinMinutes", event.target.value)}
               />
+              {errors.durationMinMinutes && (
+                <span id="admin-video-filter-duration-min-error" className="admin-field-error" role="alert">
+                  {errors.durationMinMinutes}
+                </span>
+              )}
             </label>
             <span className="admin-video-advanced-range__separator">至</span>
             <label>
               <input
                 type="number"
+                className={errors.durationMaxMinutes ? "is-invalid" : undefined}
                 aria-label="视频最长时长（分钟）"
+                aria-invalid={Boolean(errors.durationMaxMinutes) || undefined}
+                aria-describedby={errors.durationMaxMinutes ? "admin-video-filter-duration-max-error" : undefined}
                 min={value.durationMinMinutes || 1}
                 max={525600}
                 step={1}
@@ -1737,6 +1784,11 @@ function AdvancedVideoFilters({
                 value={value.durationMaxMinutes}
                 onChange={(event) => updateField("durationMaxMinutes", event.target.value)}
               />
+              {errors.durationMaxMinutes && (
+                <span id="admin-video-filter-duration-max-error" className="admin-field-error" role="alert">
+                  {errors.durationMaxMinutes}
+                </span>
+              )}
             </label>
           </div>
         </fieldset>
@@ -2037,26 +2089,33 @@ function EditVideoModal({
   const [selectedTags, setSelectedTags] = useState(video.tags ?? []);
   const [saving, setSaving] = useState(false);
   const [regeningPreview, setRegeningPreview] = useState(false);
-  const { show } = useToast();
+  const [error, setError] = useState("");
+  const trimmedAuthor = author.trim();
+  const authorTooLong = new TextEncoder().encode(trimmedAuthor).length > MAX_VIDEO_AUTHOR_BYTES;
+
+  function requestClose() {
+    if (!saving) onClose();
+  }
+
+  function handleAuthorChange(next: string) {
+    setAuthor(next);
+    setError("");
+  }
 
   async function handleSave() {
-    const trimmedAuthor = author.trim();
-    if (new TextEncoder().encode(trimmedAuthor).length > MAX_VIDEO_AUTHOR_BYTES) {
-      show("作者名称过长", "error");
-      return;
-    }
+    if (authorTooLong) return;
     const authorChanged = trimmedAuthor !== (video.author ?? "").trim();
     const tagsChanged = !sameTagSet(selectedTags, video.tags ?? []);
     const payload: api.UpdateVideoInput = {};
     if (authorChanged) payload.author = trimmedAuthor;
     if (tagsChanged) payload.tags = selectedTags;
     setSaving(true);
+    setError("");
     try {
       await api.updateVideo(video.id, payload);
-      show("已保存", "success");
       onSaved();
     } catch (e) {
-      show(e instanceof Error ? e.message : "保存失败", "error");
+      setError(e instanceof Error ? e.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -2064,8 +2123,11 @@ function EditVideoModal({
 
   async function handleRegenPreview() {
     setRegeningPreview(true);
+    setError("");
     try {
       await onRegenPreview();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "触发失败");
     } finally {
       setRegeningPreview(false);
     }
@@ -2079,7 +2141,8 @@ function EditVideoModal({
       title="编辑视频"
       ariaLabel="编辑视频"
       className="admin-modal--video-edit"
-      onClose={onClose}
+      error={error}
+      onClose={requestClose}
       footer={
         <>
           <Link
@@ -2091,10 +2154,15 @@ function EditVideoModal({
             查看视频播放页
           </Link>
           <div className="admin-video-edit-footer-actions">
-            <button type="button" className="admin-btn" onClick={onClose}>
+            <button type="button" className="admin-btn" disabled={saving} onClick={requestClose}>
               取消
             </button>
-            <button type="button" className="admin-btn is-primary" onClick={handleSave} disabled={saving}>
+            <button
+              type="button"
+              className="admin-btn is-primary"
+              onClick={handleSave}
+              disabled={saving || authorTooLong}
+            >
               {saving ? "保存中..." : "保存"}
             </button>
           </div>
@@ -2113,11 +2181,19 @@ function EditVideoModal({
               <label htmlFor={`${idPrefix}-video-author`}>作者</label>
               <input
                 id={`${idPrefix}-video-author`}
+                className={authorTooLong ? "is-invalid" : undefined}
                 value={author}
                 placeholder="可留空"
                 disabled={saving}
-                onChange={(e) => setAuthor(e.target.value)}
+                aria-invalid={authorTooLong || undefined}
+                aria-describedby={authorTooLong ? `${idPrefix}-video-author-error` : undefined}
+                onChange={(e) => handleAuthorChange(e.target.value)}
               />
+              {authorTooLong && (
+                <p id={`${idPrefix}-video-author-error`} className="admin-field-error" role="alert">
+                  作者名称过长
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -2130,7 +2206,10 @@ function EditVideoModal({
                 <input
                   type="checkbox"
                   checked={selectedTags.includes(tag.label)}
-                  onChange={() => setSelectedTags(toggleTag(selectedTags, tag.label))}
+                  onChange={() => {
+                    setSelectedTags(toggleTag(selectedTags, tag.label));
+                    setError("");
+                  }}
                 />
                 <Tooltip label={tag.label} overflowOnly>
                   <span className="admin-video-tag-option__label">{tag.label}</span>
@@ -2200,6 +2279,22 @@ function fileMetaParts(v: api.AdminVideo): string[] {
 function normalizeExt(ext: string): string {
   const value = (ext ?? "").replace(/^\./, "").trim();
   return value ? value.toUpperCase() : "";
+}
+
+type VideoFilterErrors = Partial<Record<keyof VideoAdvancedFilterValues, string>>;
+
+/** Each message sits on the field it names, so the filter dialog can block apply live. */
+function videoFilterErrors(value: VideoAdvancedFilterValues, today: string): VideoFilterErrors {
+  const errors: VideoFilterErrors = {};
+  if (dateIsAfter(value.createdFrom, today)) errors.createdFrom = "入库时间不能超过当天";
+  else if (dateRangeIsReversed(value.createdFrom, value.createdTo)) {
+    errors.createdFrom = "入库时间开始日期不能晚于结束日期";
+  }
+  if (dateIsAfter(value.createdTo, today)) errors.createdTo = "入库时间不能超过当天";
+  if (numberRangeIsReversed(value.durationMinMinutes, value.durationMaxMinutes)) {
+    errors.durationMinMinutes = "视频时长最短值不能大于最长值";
+  }
+  return errors;
 }
 
 function countVideoAdvancedFilters(value: VideoAdvancedFilterValues): number {

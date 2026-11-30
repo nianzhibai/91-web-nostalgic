@@ -1105,10 +1105,39 @@ body.admin-mobile-nav-open {
   pointer-events: none;
 }
 .admin-crawler-field-error {
-  margin: -10px 0 0;
+  margin: -6px 0 0;
   color: var(--danger);
   font-size: var(--font-xs);
   line-height: var(--line-relaxed);
+  animation: admin-crawler-note-in var(--duration-normal) var(--ease-out);
+}
+
+.admin-crawler-dropzone.is-invalid:not(.is-dragover) {
+  border-color: var(--danger);
+}
+
+.admin-crawler-source-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  color: var(--success);
+  font-size: var(--font-xs);
+  animation: admin-crawler-note-in var(--duration-normal) var(--ease-out);
+}
+
+@keyframes admin-crawler-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-crawler-field-error,
+  .admin-crawler-source-note {
+    animation: none;
+  }
 }
 .admin-crawler-network {
   display: grid;
@@ -1468,6 +1497,14 @@ body.admin-mobile-nav-open {
   min-width: 0;
 }
 
+.admin-p123-qr__error {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-size: var(--font-xs);
+  line-height: var(--line-relaxed);
+  overflow-wrap: anywhere;
+}
+
 /* =========================================================
  * Button extensions (shared primitives live in admin-controls.css)
  * ========================================================= */
@@ -1667,6 +1704,11 @@ body.admin-mobile-nav-open {
 
 .admin-modal--user-create .admin-modal__footer {
   padding-top: var(--space-2);
+}
+
+.admin-modal--user-create .admin-modal__error,
+.admin-modal--password-reset .admin-modal__error {
+  padding-bottom: var(--space-2);
 }
 
 .admin-modal--user-create .admin-form {
@@ -1919,6 +1961,52 @@ body.admin-mobile-nav-open {
 
 .admin-modal__body {
   padding: var(--space-5);
+}
+
+.admin-modal__error {
+  padding: 0 var(--space-5) var(--space-4);
+  animation: admin-modal-error-in var(--duration-normal) var(--ease-out);
+}
+
+.admin-modal__error-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--font-sm);
+  line-height: var(--line-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.admin-field-error {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: var(--font-xs);
+  line-height: var(--line-normal);
+  overflow-wrap: anywhere;
+}
+
+.admin-input.is-invalid,
+.admin-textarea.is-invalid {
+  border-color: var(--danger);
+}
+
+.admin-config-gpu__detail.is-error {
+  color: var(--danger);
+}
+
+@keyframes admin-modal-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-modal__error {
+    animation: none;
+  }
 }
 
 .admin-modal__footer {
@@ -4424,7 +4512,7 @@ body.admin-mobile-nav-open {
 .admin-video-advanced-range__inputs {
   display: grid;
   grid-template-columns: max-content auto max-content;
-  align-items: center;
+  align-items: start;
   justify-content: start;
   gap: 8px;
   margin-top: var(--space-2);
@@ -4441,13 +4529,12 @@ body.admin-mobile-nav-open {
 }
 
 .admin-video-advanced-range__separator {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
   color: var(--text-faint);
   font-size: 10px;
   line-height: 1.2;
-}
-
-.admin-video-advanced-range__separator {
-  align-self: center;
 }
 
 @media (min-width: 769px) {
@@ -7705,13 +7792,6 @@ body.admin-mobile-nav-open {
   margin-inline-end: calc(var(--space-1) + 1px);
 }
 
-.admin-skipdirs-retry-slot {
-  display: flex;
-  justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-}
-
 .admin-skipdirs-autosave {
   min-width: 0;
   color: var(--text-faint);
@@ -7852,7 +7932,6 @@ body.admin-mobile-nav-open {
     height: 36px;
   }
 
-  .admin-skipdirs-retry-slot,
   .admin-skipdirs-visibility {
     flex-basis: 36px;
     width: 36px;
@@ -8498,6 +8577,19 @@ body.admin-mobile-nav-open {
 
 .admin-modal--tag-create .admin-modal__footer {
   padding-top: 6px;
+}
+
+.admin-modal--tag-dialog .admin-modal__error {
+  padding: 0 20px var(--space-3);
+}
+
+.admin-modal--tag-create .admin-modal__error {
+  padding-top: 6px;
+}
+
+/* The rule editor has no footer, so its error closes the dialog. */
+.admin-modal--tag-dialog .admin-modal__error:last-child {
+  padding-bottom: 20px;
 }
 
 .admin-modal--tag-dialog .admin-form {

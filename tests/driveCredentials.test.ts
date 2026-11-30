@@ -15,12 +15,12 @@ import {
 test("Google Drive web account selection accepts an index and can reset to the default", () => {
   for (const isNew of [true, false]) {
     for (const index of ["", "0", "3", " 3 "]) {
-      assert.equal(driveCredentialError("googledrive", { playback_auth_user: index }, isNew), "");
+      assert.equal(driveCredentialError("googledrive", { playback_auth_user: index }, isNew), null);
     }
     for (const index of ["-1", "1.5", "account", "4294967296", "3\r\nX-Other: value"]) {
-      assert.equal(
+      assert.deepEqual(
         driveCredentialError("googledrive", { playback_auth_user: index }, isNew),
-        "Google Drive 网页账号索引必须是非负整数"
+        { message: "Google Drive 网页账号索引必须是非负整数", field: "playback_auth_user" }
       );
     }
   }
@@ -36,7 +36,7 @@ test("onedrive accepts either the default app or a complete custom app", () => {
       },
       true
     ),
-    ""
+    null
   );
   assert.equal(
     driveCredentialError(
@@ -49,7 +49,7 @@ test("onedrive accepts either the default app or a complete custom app", () => {
       },
       true
     ),
-    ""
+    null
   );
 });
 
@@ -69,9 +69,9 @@ test("onedrive edit forms infer auth mode for existing records", () => {
 });
 
 test("onedrive rejects an incomplete custom app on create and edit", () => {
-  const want = "OneDrive 自建应用的客户端 ID 和客户端密钥必须同时填写";
+  const message = "OneDrive 自建应用的客户端 ID 和客户端密钥必须同时填写";
   for (const isNew of [true, false]) {
-    assert.equal(
+    assert.deepEqual(
       driveCredentialError(
         "onedrive",
         {
@@ -81,9 +81,9 @@ test("onedrive rejects an incomplete custom app on create and edit", () => {
         },
         isNew
       ),
-      want
+      { message, field: "client_secret" }
     );
-    assert.equal(
+    assert.deepEqual(
       driveCredentialError(
         "onedrive",
         {
@@ -93,7 +93,7 @@ test("onedrive rejects an incomplete custom app on create and edit", () => {
         },
         isNew
       ),
-      want
+      { message, field: "client_id" }
     );
   }
 });
@@ -108,7 +108,7 @@ test("onedrive OpenList API mode does not require custom app fields", () => {
       },
       true
     ),
-    ""
+    null
   );
 });
 

@@ -55,6 +55,10 @@ test("global theme picker persists the site-wide setting and rolls back failures
   assert.match(globalActionsSource, /"dark"[\s\S]*?"light"/);
   assert.doesNotMatch(globalActionsSource, /<strong>全站主题<\/strong>/);
   assert.doesNotMatch(globalActionsSource, /所有访客将使用所选主题/);
+  // The theme change is its own confirmation; only the rollback is announced.
+  assert.doesNotMatch(globalActionsSource, /主题已更新/);
+  assert.match(globalActionsSource, /show\(error instanceof Error \? error\.message : "保存失败", "error"\)/);
+  assert.doesNotMatch(layoutSource, /已退出登录/);
 });
 
 test("legacy theme page route redirects to the admin landing page", () => {

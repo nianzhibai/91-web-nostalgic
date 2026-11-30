@@ -24,16 +24,22 @@ export function driveCredentialsForForm(
   return normalized;
 }
 
+export type CredentialIssue = {
+  message: string;
+  /** The credential field at fault; absent when the rule spans several fields. */
+  field?: string;
+};
+
 // Authentication-mode validation applies to both create and edit flows.
 export function driveCredentialError(
   kind: Kind,
   credentials: Credentials,
   isNew: boolean
-): string {
+): CredentialIssue | null {
   if (kind === "googledrive") {
     const index = (credentials.playback_auth_user ?? "").trim();
     if (index && (!/^\d+$/.test(index) || Number(index) > 4294967295)) {
-      return "Google Drive 网页账号索引必须是非负整数";
+      return { message: "Google Drive 网页账号索引必须是非负整数", field: "playback_auth_user" };
     }
   }
   if (kind === "onedrive") {
@@ -42,7 +48,7 @@ export function driveCredentialError(
       authMode !== ONEDRIVE_AUTH_MODE_OPENLIST_API &&
       authMode !== ONEDRIVE_AUTH_MODE_CUSTOM_APP
     ) {
-      return "请选择有效的 OneDrive 认证方式";
+      return { message: "请选择有效的 OneDrive 认证方式", field: "auth_mode" };
     }
     const hasClientID = hasCredential(credentials, "client_id");
     const hasClientSecret = hasCredential(credentials, "client_secret");
@@ -50,12 +56,16 @@ export function driveCredentialError(
       authMode === ONEDRIVE_AUTH_MODE_CUSTOM_APP &&
       (!hasClientID || !hasClientSecret)
     ) {
-      return "OneDrive 自建应用的客户端 ID 和客户端密钥必须同时填写";
+      return {
+        message: "OneDrive 自建应用的客户端 ID 和客户端密钥必须同时填写",
+        field: hasClientID ? "client_secret" : "client_id",
+      };
     }
   }
 
-  if (!isNew) return "";
-  return newDriveCredentialError(kind, credentials);
+  if (!isNew) return null;
+  const message = newDriveCredentialError(kind, credentials);
+  return message ? { message } : null;
 }
 
 // Some drives support mutually exclusive authentication methods, which cannot

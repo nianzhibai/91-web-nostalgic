@@ -307,6 +307,23 @@ test("server transfer uses parallel range streaming with scoped tokens and no au
   assert.doesNotMatch(page, /recentFinished/);
 });
 
+test("backup dialogs report their own failures and the receive code copies in place", () => {
+  for (const [dialog, error] of [
+    ['title="删除备份"', "deleteError"],
+    ['title="取消上传"', "cancelUploadError"],
+    ['title="取消备份"', "cancelBackupError"],
+    ['title="选择备份内容"', "createError"],
+    ['title="发送到其它服务器"', "sendError"],
+    ['"确认恢复"}', "restoreError"],
+  ] as const) {
+    const start = page.indexOf(dialog);
+    assert.notEqual(start, -1, dialog);
+    assert.match(page.slice(start, start + 400), new RegExp(`error=\\{${error}\\}`), dialog);
+  }
+  assert.doesNotMatch(page, /备份已删除|接收码已复制|复制失败，请手动复制|copyTextToClipboard/);
+  assert.match(page, /<CopyButton[\s\S]*?text=\{receiveToken\?\.token \?\? ""\}/);
+});
+
 test("backup upload card keeps one server and one local entry action", () => {
   assert.match(
     page,

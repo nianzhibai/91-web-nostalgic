@@ -222,6 +222,7 @@ export function SettingsPage() {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
+  const [saveError, setSaveError] = useState("");
 
   function setActiveSection(section: SectionID) {
     setSearchParams((current) => {
@@ -307,16 +308,11 @@ export function SettingsPage() {
         setSourceTouched(true);
         setSourceError(message);
         setActiveTab("source");
-        show("config.yaml 当前无效，请在源码模式修正后保存", "error");
       }
       setPendingSave(null);
       setLoadError("");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "加载配置失败";
-      if (!silent) {
-        setLoadError(message);
-        show(message, "error");
-      }
+      if (!silent) setLoadError(error instanceof Error ? error.message : "加载配置失败");
     } finally {
       if (!silent) setLoading(false);
     }
@@ -376,9 +372,9 @@ export function SettingsPage() {
     try {
       parseConfig(workingYAML);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "config.yaml 格式无效";
-      setSourceError(message);
-      show(message, "error");
+      // The source editor is where a YAML error is shown and fixed.
+      setSourceError(error instanceof Error ? error.message : "config.yaml 格式无效");
+      setActiveTab("source");
       return;
     }
 
@@ -399,6 +395,7 @@ export function SettingsPage() {
         setSourceTouched(false);
         return;
       }
+      setSaveError("");
       setPendingSave({
         before: latest.content,
         after: candidate,
@@ -414,6 +411,7 @@ export function SettingsPage() {
   async function confirmSave() {
     if (!pendingSave || !loaded || saving) return;
     setSaving(true);
+    setSaveError("");
     try {
       // The preview can stay open for an arbitrary amount of time. Re-read
       // before committing so confirmation never authorizes a stale overwrite.
@@ -434,12 +432,8 @@ export function SettingsPage() {
       setSourceTouched(false);
       setSourceError("");
       setPendingSave(null);
-      show(
-        response.restartRequired
-          ? "配置已保存，部分字段需重启服务后生效"
-          : "配置已保存并生效",
-        response.restartRequired ? "info" : "success"
-      );
+      // The status reads "已同步" once saved; only a pending restart needs saying.
+      if (response.restartRequired) show("配置已保存，部分字段需重启服务后生效", "info");
     } catch (error) {
       if (error instanceof api.ConfigConflictError) {
         try {
@@ -448,10 +442,10 @@ export function SettingsPage() {
           setPendingSave({ before: latest.content, after: rebased, version: latest.version });
           show("保存前检测到并发修改，差异已更新，请重新确认", "info");
         } catch (refreshError) {
-          show(refreshError instanceof Error ? refreshError.message : "刷新配置失败", "error");
+          setSaveError(refreshError instanceof Error ? refreshError.message : "刷新配置失败");
         }
       } else {
-        show(error instanceof Error ? error.message : "保存配置失败", "error");
+        setSaveError(error instanceof Error ? error.message : "保存配置失败");
       }
     } finally {
       setSaving(false);
@@ -482,9 +476,7 @@ export function SettingsPage() {
         setDraft(parsed.draft);
         setSourceError("");
       } catch (error) {
-        const message = error instanceof Error ? error.message : "config.yaml 格式无效";
-        setSourceError(message);
-        show("请先修正 YAML 错误再切换到可视化编辑", "error");
+        setSourceError(error instanceof Error ? error.message : "config.yaml 格式无效");
         return;
       }
     }
@@ -556,11 +548,12 @@ export function SettingsPage() {
             role="group"
             aria-label="配置编辑模式"
           >
+            {/* Invalid YAML has no visual form; the source editor shows why. */}
             <button
               type="button"
               aria-pressed={activeTab === "visual"}
               className={activeTab === "visual" ? "is-active" : ""}
-              disabled={loading || saving}
+              disabled={loading || saving || Boolean(sourceError)}
               onClick={() => handleTabChange("visual")}
             >
               可视化编辑
@@ -744,7 +737,6 @@ export function SettingsPage() {
                     enabled={draft.useGPU}
                     disabled={controlsDisabled}
                     onChange={(enabled) => updateVisualField("useGPU", enabled)}
-                    onError={(message) => show(message, "error")}
                   />
                 </SettingsSection>
               )}
@@ -849,7 +841,11 @@ export function SettingsPage() {
             before={pendingSave.before}
             after={pendingSave.after}
             saving={saving}
-            onClose={() => setPendingSave(null)}
+            error={saveError}
+            onClose={() => {
+              setPendingSave(null);
+              setSaveError("");
+            }}
             onConfirm={() => void confirmSave()}
           />
         </Suspense>
