@@ -28,7 +28,7 @@ function ControlledSelect({ initial = "", onChange }: { initial?: string; onChan
 function openWithKeyboard(trigger: HTMLElement) {
   act(() => {
     trigger.focus();
-    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
   });
 }
 

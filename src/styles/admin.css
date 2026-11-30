@@ -6103,7 +6103,7 @@ body.admin-mobile-nav-open {
 }
 
 .select-trigger.admin-config-select:focus-visible,
-.select-trigger.admin-config-select[data-state="open"] {
+.select-trigger.admin-config-select[data-popup-open] {
   border-color: var(--text-strong);
   background: var(--bg-surface);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-strong) 12%, transparent);

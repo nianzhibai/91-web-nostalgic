@@ -1,26 +1,23 @@
 import {
+  cloneElement,
   createContext,
-  useCallback,
   useContext,
+  useId,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
-import * as RadixTooltip from "@radix-ui/react-tooltip";
+import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import "@/styles/tooltip.css";
 
 const SharedTooltipContext = createContext(false);
 
 function TooltipTiming({ children }: { children: ReactNode }) {
   return (
-    <RadixTooltip.Provider
-      delayDuration={400}
-      skipDelayDuration={300}
-      disableHoverableContent
-    >
+    <BaseTooltip.Provider delay={400} timeout={300}>
       {children}
-    </RadixTooltip.Provider>
+    </BaseTooltip.Provider>
   );
 }
 
@@ -76,13 +73,13 @@ export function Tooltip({
   overflowOnly = false,
   children,
 }: TooltipProps) {
-  // Radix types the trigger as a button; with `asChild` it is the wrapped element.
+  // Base UI types the trigger as a button; with `render` it is the wrapped element.
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const popupId = useId();
   // Where the hint should be centred, measured from the trigger's start edge
-  // along the axis the hint is aligned on. Null keeps Radix's own alignment.
+  // along the axis the hint is aligned on. Null keeps the default alignment.
   const [anchorPoint, setAnchorPoint] = useState<number | null>(null);
-  const [contentSize, setContentSize] = useState(0);
   // An empty label keeps the trigger mounted and simply never opens, so a
   // label that comes and goes does not remount the wrapped element.
   const hasLabel = label !== undefined && label !== null && label !== "";
@@ -95,68 +92,74 @@ export function Tooltip({
     setOpen(false);
   }
 
-  // Radix can only offset from an edge, so centring on a point needs the
-  // hint's own size. Measure on mount and whenever its content resizes.
-  const measureContent = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return;
-    const measure = () => setContentSize(alongY ? node.offsetHeight : node.offsetWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [alongY]);
-
   const shouldSuppress = () =>
     !hasLabel || isTouchOnlyDevice() || (overflowOnly && !isClipped(triggerRef.current));
 
+  const isOpen = open && hasLabel;
+  const childDescribedBy = (children.props as { "aria-describedby"?: string })["aria-describedby"];
+  // Base UI leaves tooltips out of the accessibility tree and lets `render`
+  // props overwrite trigger props, so merge `aria-describedby` onto the child.
+  const triggerElement = isOpen
+    ? cloneElement(children as ReactElement<{ "aria-describedby"?: string }>, {
+      "aria-describedby": childDescribedBy ? `${childDescribedBy} ${popupId}` : popupId,
+    })
+    : children;
+
   const tooltip = (
-    <RadixTooltip.Root
-      open={open && hasLabel}
-      delayDuration={delayDuration}
-      onOpenChange={(next) => {
-        const trigger = triggerRef.current;
-        const show = next && !shouldSuppress();
-        if (show && trigger) {
-          setAnchorPoint(anchor ? elementPointWithin(trigger, anchor, alongY) : null);
+    <BaseTooltip.Root
+      open={isOpen}
+      disableHoverablePopup
+      onOpenChange={(next, details) => {
+        if (next) {
+          const nonKeyboardFocus =
+            details.reason === "trigger-focus" && !isKeyboardFocus(details.event.target);
+          if (shouldSuppress() || nonKeyboardFocus) {
+            details.cancel();
+            return;
+          }
+          const trigger = triggerRef.current;
+          setAnchorPoint(anchor && trigger ? elementPointWithin(trigger, anchor, alongY) : null);
         }
-        setOpen(show);
+        setOpen(next);
       }}
     >
-      <RadixTooltip.Trigger
-        asChild
+      <BaseTooltip.Trigger
         ref={triggerRef}
-        onPointerMove={(event) => {
-          if (shouldSuppress()) event.preventDefault();
-        }}
-        onFocus={(event) => {
-          if (shouldSuppress() || !isKeyboardFocus(event.target)) {
-            event.preventDefault();
-          }
-        }}
-      >
-        {children}
-      </RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
-        <RadixTooltip.Content
-          ref={measureContent}
-          className={className ? `tooltip-content ${className}` : "tooltip-content"}
+        delay={delayDuration}
+        render={triggerElement}
+      />
+      <BaseTooltip.Portal>
+        <BaseTooltip.Positioner
+          className="tooltip-positioner"
           side={side}
           align={anchorPoint === null ? align : "start"}
-          alignOffset={anchorPoint === null ? 0 : anchorPoint - contentSize / 2}
+          // Offsetting from the start edge by half the hint's own size
+          // centres it on the anchor point.
+          alignOffset={
+            anchorPoint === null
+              ? 0
+              : ({ positioner }) => anchorPoint - (alongY ? positioner.height : positioner.width) / 2
+          }
           sideOffset={sideOffset}
           collisionPadding={8}
         >
-          {shortcut ? (
-            <>
-              <span>{label}</span>
-              <kbd className="tooltip-content__shortcut">{shortcut}</kbd>
-            </>
-          ) : (
-            label
-          )}
-        </RadixTooltip.Content>
-      </RadixTooltip.Portal>
-    </RadixTooltip.Root>
+          <BaseTooltip.Popup
+            id={popupId}
+            role="tooltip"
+            className={className ? `tooltip-content ${className}` : "tooltip-content"}
+          >
+            {shortcut ? (
+              <>
+                <span>{label}</span>
+                <kbd className="tooltip-content__shortcut">{shortcut}</kbd>
+              </>
+            ) : (
+              label
+            )}
+          </BaseTooltip.Popup>
+        </BaseTooltip.Positioner>
+      </BaseTooltip.Portal>
+    </BaseTooltip.Root>
   );
   // Outside a TooltipProvider each tooltip keeps its own timing.
   return shared ? tooltip : <TooltipTiming>{tooltip}</TooltipTiming>;

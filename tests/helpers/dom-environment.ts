@@ -34,7 +34,7 @@ for (const name of [
   });
 }
 
-// Radix primitives (the shared Select) check element and fragment classes,
+// Base UI primitives (the shared Select and Tooltip) check element and fragment classes,
 // read computed styles, and measure and scroll their popups. Expose what jsdom
 // implements and stub the layout APIs it does not.
 for (const name of Object.getOwnPropertyNames(dom.window)) {

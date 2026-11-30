@@ -24,7 +24,13 @@ export async function readTooltip(trigger: HTMLElement) {
   try {
     await act(async () => { fireEvent.focusIn(trigger); });
     const text = document.querySelector('[role="tooltip"]')?.textContent ?? null;
-    await act(async () => { fireEvent.focusOut(trigger); });
+    await act(async () => {
+      fireEvent.focusOut(trigger);
+      // Base UI closes on a timer after blur and unmounts the popup a frame
+      // later; let both run so the next read starts from a closed tooltip.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+    });
     return text;
   } finally {
     if (ownMatches) {

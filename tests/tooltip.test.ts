@@ -4,6 +4,19 @@ import { createElement } from "react";
 import { act, fireEvent, readTooltip, render, screen } from "./helpers/dom";
 import { Tooltip, TooltipProvider } from "../src/components/Tooltip";
 
+/** The events a real mouse sends when it moves onto, or off, an element. */
+function hover(element: Element) {
+  fireEvent.pointerEnter(element, { pointerType: "mouse" });
+  fireEvent.mouseEnter(element);
+  fireEvent.pointerMove(element, { pointerType: "mouse" });
+  fireEvent.mouseMove(element);
+}
+
+function unhover(element: Element) {
+  fireEvent.pointerLeave(element, { pointerType: "mouse" });
+  fireEvent.mouseLeave(element);
+}
+
 function renderTrigger(props: Partial<Parameters<typeof Tooltip>[0]>, child = createElement("button", { type: "button" }, "目标")) {
   return render(createElement(Tooltip, { label: "提示", ...props, children: child }));
 }
@@ -22,6 +35,33 @@ test("tooltip describes its trigger while open, with or without a shared provide
   assert.equal(await readTooltip(screen.getByRole("button", { name: "主题" })), "主题外观");
 });
 
+test("tooltip preserves and merges a trigger's own aria-describedby", async () => {
+  const view = renderTrigger(
+    { label: "帮助说明", delayDuration: 0 },
+    createElement("button", { type: "button", "aria-describedby": "field-help" }, "目标"),
+  );
+  const trigger = screen.getByRole("button", { name: "目标" });
+  assert.equal(trigger.getAttribute("aria-describedby"), "field-help");
+
+  await act(async () => { hover(trigger); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const tooltipId = screen.getByRole("tooltip").id;
+  assert.equal(trigger.getAttribute("aria-describedby"), `field-help ${tooltipId}`);
+
+  await act(async () => { unhover(trigger); });
+  assert.equal(trigger.getAttribute("aria-describedby"), "field-help");
+
+  // Explicit `aria-describedby={undefined}` on the child must not drop the tooltip ID.
+  await act(async () => view.rerender(createElement(Tooltip, {
+    label: "帮助说明",
+    delayDuration: 0,
+    children: createElement("button", { type: "button", "aria-describedby": undefined }, "目标"),
+  })));
+  await act(async () => { hover(trigger); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.equal(trigger.getAttribute("aria-describedby"), screen.getByRole("tooltip").id);
+});
+
 test("an empty label never opens and keeps the trigger mounted when it appears", async () => {
   const view = renderTrigger({ label: undefined });
   const trigger = screen.getByRole("button", { name: "目标" });
@@ -38,7 +78,7 @@ test("an empty label never opens and keeps the trigger mounted when it appears",
 test("clearing a label while open does not reopen when the label returns", async () => {
   const view = renderTrigger({ label: "分享", delayDuration: 0 });
   const trigger = screen.getByRole("button", { name: "目标" });
-  await act(async () => { fireEvent.pointerMove(trigger, { pointerType: "mouse" }); });
+  await act(async () => { hover(trigger); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   assert.equal(screen.getByRole("tooltip").textContent, "分享");
 
@@ -84,13 +124,13 @@ test("overflow-only tooltips require genuine clipping and do not prime provider 
   assert.equal(await readTooltip(trigger), null);
 
   // Hovering an unclipped overflow-only trigger must not prime skip-delay for neighbours.
-  await act(async () => { fireEvent.pointerMove(trigger, { pointerType: "mouse" }); });
+  await act(async () => { hover(trigger); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
   assert.equal(screen.queryByRole("tooltip"), null);
-  await act(async () => { fireEvent.pointerLeave(trigger, { pointerType: "mouse" }); });
-  await act(async () => { fireEvent.pointerMove(neighbour, { pointerType: "mouse" }); });
+  await act(async () => { unhover(trigger); });
+  await act(async () => { hover(neighbour); });
   assert.equal(screen.queryByRole("tooltip"), null);
-  await act(async () => { fireEvent.pointerLeave(neighbour, { pointerType: "mouse" }); });
+  await act(async () => { unhover(neighbour); });
 
   // Genuine hidden overflow opens the tooltip.
   text.style.overflow = "hidden";
@@ -114,7 +154,7 @@ async function withLayout(hint: { width: number; height: number }, run: () => Pr
   Object.defineProperty(root, "clientWidth", { configurable: true, value: 1280 });
   Object.defineProperty(root, "clientHeight", { configurable: true, value: 800 });
   const sizeOf = (axis: "width" | "height") => function (this: HTMLElement) {
-    return this.classList.contains("tooltip-content") ? hint[axis] : 0;
+    return this.classList.contains("tooltip-positioner") ? hint[axis] : 0;
   };
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: sizeOf("width") });
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: sizeOf("height") });
@@ -129,9 +169,24 @@ async function withLayout(hint: { width: number; height: number }, run: () => Pr
 }
 
 async function openAndReadPosition(trigger: HTMLElement) {
-  await act(async () => { trigger.focus(); });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  return document.querySelector<HTMLElement>("[data-radix-popper-content-wrapper]")!.style.transform;
+  // Earlier mouse input leaves jsdom treating focus as pointer focus; open as keyboard focus would.
+  const ownMatches = Object.getOwnPropertyDescriptor(trigger, "matches");
+  const originalMatches = trigger.matches.bind(trigger);
+  Object.defineProperty(trigger, "matches", {
+    configurable: true,
+    value: (selector: string) => selector === ":focus-visible" || originalMatches(selector),
+  });
+  try {
+    await act(async () => { trigger.focus(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    return document.querySelector<HTMLElement>(".tooltip-positioner")!.style.transform;
+  } finally {
+    if (ownMatches) {
+      Object.defineProperty(trigger, "matches", ownMatches);
+    } else {
+      delete (trigger as { matches?: Element["matches"] }).matches;
+    }
+  }
 }
 
 test("anchored tooltips centre on an element inside the trigger", async () => {
@@ -185,7 +240,7 @@ test("touch-only devices suppress tooltips for both focus and pointer input", as
   assert.equal(screen.queryByRole("tooltip"), null);
 
   await act(async () => trigger.blur());
-  await act(async () => { fireEvent.pointerMove(trigger, { pointerType: "mouse" }); });
+  await act(async () => { hover(trigger); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   assert.equal(screen.queryByRole("tooltip"), null);
 });

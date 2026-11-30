@@ -1,6 +1,9 @@
+.tooltip-positioner {
+  z-index: var(--z-tooltip);
+}
+
 .tooltip-content {
   --tooltip-shift: 3px;
-  z-index: var(--z-tooltip);
   max-width: min(320px, calc(100vw - 16px));
   padding: 5px 9px;
   border: 1px solid var(--tooltip-border);
@@ -15,7 +18,7 @@
   overflow-wrap: anywhere;
   pointer-events: none;
   user-select: none;
-  transform-origin: var(--radix-tooltip-content-transform-origin);
+  transform-origin: var(--transform-origin);
 }
 
 .tooltip-content:has(.tooltip-content__shortcut) {
@@ -39,17 +42,16 @@
   line-height: 1;
 }
 
-.tooltip-content[data-state="delayed-open"],
-.tooltip-content[data-state="instant-open"] {
+.tooltip-content[data-open] {
   animation: tooltip-in var(--duration-fast) var(--ease-out);
 }
 
 /* Moving between neighbouring triggers swaps the hint without replaying the entrance. */
-.tooltip-content[data-state="instant-open"] {
+.tooltip-content[data-open][data-instant="delay"] {
   animation-duration: 80ms;
 }
 
-.tooltip-content[data-state="closed"] {
+.tooltip-content[data-closed] {
   animation: tooltip-out 90ms ease-in forwards;
 }
 
