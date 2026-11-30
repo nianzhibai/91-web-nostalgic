@@ -1,80 +1,66 @@
-# Documentation Rules
+# Project Overview
 
-- Do not modify the `README.md` file in the project root directory unless explicitly requested.
-- Keep documentation concise, accurate, and easy to understand.
-- Use flowcharts when they help clarify complex workflows, processes, or relationships.
-- Avoid unnecessary verbosity, repetition, and overly complicated explanations.
+`91-web-nostalgic` is an official web frontend for [91](https://github.com/nianzhibai/91).
 
-# Engineering Principles
+- **Stack**: Vite / React 19 / TypeScript / react-router / plain CSS / npm; backend SDK `@91/client` (vendored in `vendor/`)
+- **Structure**:
+  - `src/pages` — Public pages (home, listing, video detail, shorts, upload, share)
+  - `src/components` — Shared UI components
+  - `src/shorts` — Shorts feed playback, gestures, fullscreen
+  - `src/admin` — Admin panel (`drive/`, `settings/`, `telegram/`, …)
+  - `src/lib` — Shared helpers and React hooks
+  - `src/styles` — Global CSS; theme tokens in `tokens.css`
+  - `src/client.ts` — Shared `@91/client` instance
+  - `tests/` — `node --test` suites (jsdom helpers in `tests/helpers/dom.ts`)
+  - `docs/DEVELOPMENT.md` — Development and release details
 
-## Code Quality
+# Commands
 
-- Write clear, readable, and maintainable code.
-- Prefer simple, consistent, and well-structured solutions over unnecessary complexity.
-- Keep responsibilities focused and code intent explicit.
-- Avoid unnecessary abstractions, indirection, and hidden behavior.
+- `BACKEND_PORT=9192 npm run dev` — Start dev server (backend runs separately)
+- `npm run lint` — Type check (`tsc --noEmit`)
+- `npm test` — Run all tests
+- `node --import tsx --import ./tests/helpers/ignore-styles.ts --test tests/<file>.test.ts` — Run a single test file
+- `npm run check` — Audit + lint + test
+- `npm run build` — Production build (`tsc -b && vite build`)
+- `npm run verify` — Run `check` + `build`
+- `npm run package` — Build release tarball into `release/` (CI runs `check` and `package`)
 
-## Architecture and Dependencies
+# Coding Conventions
 
-- Favor high cohesion and low coupling, while recognizing that meaningful collaboration requires dependencies.
-- Keep module boundaries clear and dependencies intentional, explicit, and manageable.
-- Prefer well-defined interfaces and appropriate dependency direction.
-- Consider system-wide implications and address problems at the appropriate architectural level.
-- Avoid unnecessary complexity, special cases, and workarounds that compromise maintainability.
-
-# Frontend Design Principles
-
-- Create minimalist yet refined interfaces with thoughtful attention to detail.
-- Prioritize visual elegance, consistency, and a polished user experience.
-- Make interactions feel smooth, natural, and responsive.
-- Design animations and transitions with care, ensuring they are fluid, purposeful, and visually pleasing.
-- Pay attention to typography, spacing, alignment, and visual hierarchy.
-- Avoid stiff interactions, abrupt transitions, generic layouts, and hastily assembled designs.
-- Maintain a balance between visual sophistication, usability, and performance.
-
-# Bug Fixing Principles
-
-- Identify the root cause before implementing a fix.
-- Determine whether the issue is local or reflects a broader design problem.
-- Address the underlying cause rather than merely treating symptoms.
-- Avoid temporary workarounds unless justified by clear constraints.
-
-# Compatibility Principles
-
-- Backward compatibility is not required by default.
-- Prioritize correctness, maintainability, and architectural consistency over preserving legacy behavior.
-- Breaking changes are acceptable when they improve the overall system design or resolve fundamental issues.
-
-# Before Making Changes
-
-- Understand the relevant code, existing conventions, and intended behavior before making changes.
-- Keep changes focused on the requested task and avoid unrelated modifications.
-- Match the depth of analysis to the complexity and impact of the change:
-  - **Simple changes:** Inspect the relevant code and implement directly without unnecessary analysis.
-  - **Feature development:** Identify affected components, responsibilities, dependencies, and potential architectural implications.
-  - **Bug fixes:** Investigate the root cause and determine whether a local fix or broader design change is appropriate.
-  - **Significant architectural changes:** Evaluate alternatives, trade-offs, and long-term maintainability before implementation.
-- Prefer the simplest solution that fully addresses the requirements without compromising correctness or maintainability.
+- **Single Source of Truth**: Before adding or modifying any state, type, constant, config, or business rule, locate its canonical definition and reuse or derive from it. Never duplicate definitions across files.
+- **Vendored SDK**: Do not edit files in `vendor/` directly; consume the API through `src/client.ts`.
+- **Styling**: Use plain CSS and reuse design tokens from `src/styles/tokens.css` across both `dark` and `light` themes instead of hardcoding colors/spacing or introducing CSS frameworks. Keep `admin.css` lazy-loaded with `AdminLayout`.
+- **UI Primitives**: Build interactive components (select, tooltip, popover, menu, dialog, etc.) on Base UI (`@base-ui/react`), wrapped in `src/components/`. Reuse existing wrappers; do not add other headless UI libraries.
+- **Language**: Write user-facing UI copy in Simplified Chinese; write code, comments, and commit messages in English.
+- **Minimal Diff**: Keep changes scoped to the task; avoid unrelated refactors or formatting churn.
+- **Verify Before Finishing**: Run `npm run lint` and `npm test` after code changes, and fix any issues introduced.
 
 # Git Commit Conventions
 
-When creating Git commits in this repository:
+- **Explicit Permission Only**: Never create a Git commit unless the user explicitly asks for one.
+- **Scope**: One conceptual change per commit.
 
-- Write commit messages in English.
-- Use an imperative, sentence-case subject.
-- Describe the outcome of the change, not the development activity.
-- Do not use Conventional Commit prefixes such as `feat:`, `fix:`, or `chore:`.
-- Keep the subject at 75 characters or fewer and do not end it with a period.
-- Keep each commit focused on one conceptual change.
-- Use backticks around code identifiers when helpful.
-- For non-trivial commits, structure the body with:
-  - `## Why` to explain the problem or motivation.
-  - `## What changed` to summarize the implementation.
-  - `## Testing` to list actual tests and validation performed.
-- Omit `## Why` when the motivation is obvious.
-- If tests were not run, state that explicitly and explain why.
-- Only create a Git commit when the user explicitly asks for one.
+## Message Format
 
-Example subject:
+- Write in English.
+- **Subject**: Imperative, sentence-case, ≤72 characters, no trailing period, no Conventional Commit prefixes (`feat:`, `fix:`, `chore:`, etc.).
+- Wrap code identifiers in backticks when helpful.
+- **Body** (for non-trivial commits): Use plain-text section headers:
+  - `Why:` — Problem or motivation (omit when obvious).
+  - `What changed:` — Concise summary of implementation.
+  - `Testing:` — Exact commands/checks run, or explicitly state why none were run.
+- **Attribution**: When adopting a contributor's issue, diagnosis, or PR, append `Refs #<number>` and `Co-authored-by: <name> <email>` (using the email from their PR commits).
 
-`Expose thread originators through the app-server API`
+## Example
+
+```text
+Persist sidebar collapse state across sessions
+
+What changed:
+- Store `sidebarCollapsed` in local storage via the existing `uiPrefs` helper.
+- Hydrate initial layout state without causing a hydration mismatch.
+
+Testing:
+- Ran `npm run lint` and `npm test`.
+- Verified toggle persistence manually in Chrome.
+```
