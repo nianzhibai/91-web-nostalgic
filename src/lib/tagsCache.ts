@@ -5,9 +5,21 @@ let cachedTags: TagItem[] | null = null;
 let pendingTags: Promise<TagItem[]> | null = null;
 let pendingFreshTags: Promise<TagItem[]> | null = null;
 let tagCacheVersion = 0;
+const listeners = new Set<() => void>();
+
+function notifyTagsCache() {
+  for (const listener of listeners) listener();
+}
 
 export function readCachedTags(): TagItem[] | null {
   return cachedTags;
+}
+
+export function subscribeTagsCache(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function invalidateTagsCache() {
@@ -15,6 +27,7 @@ export function invalidateTagsCache() {
   cachedTags = null;
   pendingTags = null;
   pendingFreshTags = null;
+  notifyTagsCache();
 }
 
 export function fetchTags(options?: { force?: boolean }): Promise<TagItem[]> {
@@ -31,7 +44,10 @@ export function fetchTags(options?: { force?: boolean }): Promise<TagItem[]> {
   let request!: Promise<TagItem[]>;
   request = client.videos.listTags()
     .then((tags) => {
-      if (requestVersion === tagCacheVersion) cachedTags = tags;
+      if (requestVersion === tagCacheVersion) {
+        cachedTags = tags;
+        notifyTagsCache();
+      }
       return tags;
     })
     .finally(() => {

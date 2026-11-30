@@ -105,11 +105,12 @@ test("home page keeps every active result set in the shared feed session", () =>
 test("home and list pages load the shared tag cloud independently from video results", () => {
   assert.match(tagCloudSource, /const visibleTags = useMemo/);
   assert.match(tagCloudSource, /typeof tag\.count !== "number" \|\| tag\.count > 0/);
-  assert.match(tagCloudSource, /const initialTagsRef = useRef<TagItem\[\] \| null>\(readCachedTags\(\)\)/);
-  assert.match(tagCloudSource, /const \[tags,\s*setTags\] = useState<TagItem\[\]>\(initialTagsRef\.current \?\? \[\]\)/);
+  assert.match(tagCloudSource, /useSyncExternalStore\(\s*subscribeTagsCache,\s*readCachedTags,\s*readCachedTags\s*\)/);
+  assert.match(tagCloudSource, /const \[tags,\s*setTags\] = useState<TagItem\[\]>\(\(\) => cachedTags \?\? \[\]\)/);
   assert.match(tagCloudSource, /type TagCloudStatus = "loading" \| "ready" \| "error"/);
   assert.match(tagCloudSource, /const \[retryVersion, setRetryVersion\] = useState\(0\)/);
-  assert.match(tagCloudSource, /if \(initialTagsRef\.current !== null && retryVersion === 0\) return/);
+  assert.match(tagCloudSource, /if \(cachedTags !== null\) \{/);
+  assert.match(tagCloudSource, /if \(!routeActive\) return;/);
   assert.match(tagCloudSource, /setStatus\("ready"\)/);
   assert.match(tagCloudSource, /setStatus\("error"\)/);
   assert.match(tagCloudSource, /if \(status === "loading"\) return null/);

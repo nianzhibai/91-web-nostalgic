@@ -1,11 +1,16 @@
 import { client } from "../client";
 import type { VideoDetail, VideoItem } from "../types";
-import { fetchTags, invalidateTagsCache, readCachedTags } from "../lib/tagsCache";
+import {
+  fetchTags,
+  invalidateTagsCache,
+  readCachedTags,
+  subscribeTagsCache,
+} from "../lib/tagsCache";
 import { filterDeletedVideos, isVideoDeleted, subscribeVideoDeletions } from "../lib/videoDeletions";
 export * from "@91/client/videos";
 export type { TagItem } from "@91/client/types";
 export type { CreateRemoteUploadInput, RemoteUploadJob, RemoteUploadState, UploadVideoInput } from "@91/client/admin";
-export { fetchTags, invalidateTagsCache, readCachedTags };
+export { fetchTags, invalidateTagsCache, readCachedTags, subscribeTagsCache };
 
 export const {
   getFeed: fetchVideoFeed,

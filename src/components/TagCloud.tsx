@@ -4,10 +4,17 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Link, useSearchParams } from "react-router";
-import { fetchTags, readCachedTags, type TagItem } from "@/data/videos";
+import {
+  fetchTags,
+  readCachedTags,
+  subscribeTagsCache,
+  type TagItem,
+} from "@/data/videos";
 import { withListingNavigation } from "@/lib/listingSearchParams";
+import { useRouteActivity } from "@/lib/routeActivity";
 
 type TagCloudStatus = "loading" | "ready" | "error";
 
@@ -22,35 +29,51 @@ export const TagCloud = memo(function TagCloud({
 }: TagCloudProps) {
   const [params] = useSearchParams();
   const activeTag = params.get("tag")?.trim() ?? "";
-  const initialTagsRef = useRef<TagItem[] | null>(readCachedTags());
-  const [tags, setTags] = useState<TagItem[]>(initialTagsRef.current ?? []);
+  const routeActive = useRouteActivity();
+  const cachedTags = useSyncExternalStore(
+    subscribeTagsCache,
+    readCachedTags,
+    readCachedTags
+  );
+  const hasLoadedRef = useRef(cachedTags !== null);
+  const [tags, setTags] = useState<TagItem[]>(() => cachedTags ?? []);
   const [status, setStatus] = useState<TagCloudStatus>(
-    initialTagsRef.current === null ? "loading" : "ready"
+    () => (cachedTags === null ? "loading" : "ready")
   );
   const [retryVersion, setRetryVersion] = useState(0);
+  const currentTags = cachedTags ?? tags;
   const visibleTags = useMemo(
-    () => tags.filter((tag) => typeof tag.count !== "number" || tag.count > 0),
-    [tags]
+    () => currentTags.filter((tag) => typeof tag.count !== "number" || tag.count > 0),
+    [currentTags]
   );
 
   useEffect(() => {
-    if (initialTagsRef.current !== null && retryVersion === 0) return;
+    if (cachedTags !== null) {
+      hasLoadedRef.current = true;
+      setTags(cachedTags);
+      setStatus("ready");
+      return;
+    }
+    if (!routeActive) return;
 
     let active = true;
-    setStatus("loading");
+    if (!hasLoadedRef.current) {
+      setStatus("loading");
+    }
     fetchTags()
       .then((list) => {
         if (!active) return;
+        hasLoadedRef.current = true;
         setTags(list);
         setStatus("ready");
       })
       .catch(() => {
-        if (active) setStatus("error");
+        if (active && !hasLoadedRef.current) setStatus("error");
       });
     return () => {
       active = false;
     };
-  }, [retryVersion]);
+  }, [cachedTags, retryVersion, routeActive]);
 
   if (status === "loading") return null;
   if (status === "ready" && visibleTags.length === 0) return null;

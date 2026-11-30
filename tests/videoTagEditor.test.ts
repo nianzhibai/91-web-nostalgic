@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement, useState } from "react";
+import { MemoryRouter } from "react-router";
 import { act, fireEvent, render, screen } from "./helpers/dom";
+import { TagCloud } from "../src/components/TagCloud";
 import { VideoInfoPanel } from "../src/components/VideoInfoPanel";
+import { invalidateTagsCache } from "../src/data/videos";
+import { RouteActivityProvider } from "../src/lib/routeActivity";
 import type { TagItem, VideoDetail } from "../src/types";
 
 const sampleVideo = {
@@ -184,4 +188,67 @@ test("tag editor keeps focus in the search input across consecutive tag creation
   assert.equal(searchInput.readOnly, false);
   assert.equal(searchInput.value, "");
   assert.strictEqual(document.activeElement, searchInput);
+});
+
+test("retained TagCloud refreshes after tag cache invalidation when route becomes active again", async (t) => {
+  invalidateTagsCache();
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  let serverTags: TagItem[] = [{ id: "1", label: "动作", count: 5 }];
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return new Response(JSON.stringify(serverTags), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    invalidateTagsCache();
+  });
+
+  const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function Harness({ active }: { active: boolean }) {
+    return createElement(
+      MemoryRouter,
+      null,
+      createElement(
+        RouteActivityProvider,
+        { active },
+        createElement(TagCloud, { linkBasePath: "/" })
+      )
+    );
+  }
+
+  const view = render(createElement(Harness, { active: true }));
+  await act(async () => {
+    await nextTick();
+  });
+  assert.equal(calls, 1);
+  assert.ok(screen.getByRole("link", { name: "动作" }));
+  assert.equal(screen.queryByRole("link", { name: "科幻" }), null);
+
+  // Opening a video detail overlay retains HomePage in the background.
+  view.rerender(createElement(Harness, { active: false }));
+  serverTags = [
+    { id: "1", label: "动作", count: 5 },
+    { id: "2", label: "科幻", count: 1 },
+  ];
+  await act(async () => {
+    invalidateTagsCache();
+    await nextTick();
+  });
+  // Does not refetch while inactive and keeps existing tags mounted without flickering.
+  assert.equal(calls, 1);
+  assert.ok(screen.getByRole("link", { name: "动作" }));
+
+  // Returning to HomePage activates the retained route and refreshes the tag cloud.
+  await act(async () => {
+    view.rerender(createElement(Harness, { active: true }));
+    await nextTick();
+  });
+  assert.equal(calls, 2);
+  assert.ok(screen.getByRole("link", { name: "动作" }));
+  assert.ok(screen.getByRole("link", { name: "科幻" }));
 });
