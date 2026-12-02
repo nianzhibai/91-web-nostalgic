@@ -372,6 +372,10 @@
     color: #ff4060;
   }
 
+  .shorts-slide__action.is-disliked:hover {
+    color: var(--warning);
+  }
+
   .shorts-slide__action-label {
     display: block;
     font-size: 12px;

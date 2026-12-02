@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchShortsNext, ShortsFeedExpiredError } from "@/data/videos";
+import { subscribeSessionCleanup } from "@/lib/sessionCleanup";
 import {
   BATCH_SIZE,
   clearShortsFeedState,
@@ -17,6 +18,14 @@ import {
 
 const SHORTS_FEED_SAVE_DELAY_MS = 500;
 
+export type UseShortsFeedOptions = {
+  /**
+   * Called before a `recommend` batch request to flush pending watch telemetry
+   * and return the optional `after` continuation anchor.
+   */
+  prepareAfterVideoId?: () => string | undefined;
+};
+
 /**
  * 短视频队列：向服务端 token/cursor feed 拉取批次，维护页面内的视频
  * 队列、续播书签与预取节奏。activeIndex 是当前视口内的视频索引；
@@ -26,7 +35,7 @@ export function useShortsFeed(
   activeIndex: number,
   onQueueReset: () => void,
   mode: ShortsFeedMode = "recommend",
-  visitId?: string
+  options: UseShortsFeedOptions = {}
 ) {
   // 已加入页面的视频队列（按出现顺序）
   const [items, setItems] = useState<QueuedShortsItem[]>([]);
@@ -55,8 +64,11 @@ export function useShortsFeed(
   const queueStartOffset = queueStartOffsetRef.current;
   const pendingPersistedFeedRef = useRef<{ feed: ShortsFeedState; mode: ShortsFeedMode } | null>(null);
   const persistedFeedWriteTimerRef = useRef<number | null>(null);
+  const sessionClearedRef = useRef(false);
   const onQueueResetRef = useRef(onQueueReset);
   onQueueResetRef.current = onQueueReset;
+  const prepareAfterVideoIdRef = useRef(options.prepareAfterVideoId);
+  prepareAfterVideoIdRef.current = options.prepareAfterVideoId;
 
   const cancelPendingPersistedFeed = useCallback(() => {
     if (persistedFeedWriteTimerRef.current !== null) {
@@ -78,6 +90,7 @@ export function useShortsFeed(
 
   const schedulePersistedFeed = useCallback(
     (feed: ShortsFeedState) => {
+      if (sessionClearedRef.current) return;
       pendingPersistedFeedRef.current = { feed, mode };
       if (persistedFeedWriteTimerRef.current !== null) {
         window.clearTimeout(persistedFeedWriteTimerRef.current);
@@ -88,6 +101,17 @@ export function useShortsFeed(
       );
     },
     [flushPersistedFeed, mode]
+  );
+
+  // 会话失效（401/登出）时立刻取消未落盘的防抖写入，防止 500ms 计时器或跳转
+  // 登录页触发的卸载 cleanup 把旧账号书签重新写回 localStorage。
+  useEffect(
+    () =>
+      subscribeSessionCleanup(() => {
+        sessionClearedRef.current = true;
+        cancelPendingPersistedFeed();
+      }),
+    [cancelPendingPersistedFeed]
   );
 
   // 路由离开和页面进入后台时补写最后一个已观看游标，既避开切屏热路径，
@@ -109,13 +133,17 @@ export function useShortsFeed(
     setLoading(true);
     setLoadError(false);
     try {
+      const after =
+        mode === "recommend"
+          ? prepareAfterVideoIdRef.current?.()?.trim() || undefined
+          : undefined;
       const outcome = await requestShortsBatch({
         feed: requestFeedRef.current,
         count: hasLoadedBatchRef.current ? BATCH_SIZE : INITIAL_BATCH_SIZE,
         fetchNext: (token, cursor, count) =>
           fetchShortsNext(token, cursor, count, mode, {
             signal: controller.signal,
-            visitId,
+            after,
           }),
         isFeedExpiredError: (error) => error instanceof ShortsFeedExpiredError,
         commitFeed: (feed, event) => {
@@ -159,7 +187,7 @@ export function useShortsFeed(
         setLoading(false);
       }
     }
-  }, [cancelPendingPersistedFeed, mode, visitId]);
+  }, [cancelPendingPersistedFeed, mode]);
 
   const trimQueueBefore = useCallback((count: number) => {
     const removeCount = Math.max(0, Math.floor(count));

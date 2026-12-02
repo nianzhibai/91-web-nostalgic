@@ -7,7 +7,7 @@ import {
   homeRecommendationFeedSource,
   listingFeedSource,
 } from "../src/lib/infiniteFeedSource.ts";
-import { setVideoLike } from "../src/data/videos.ts";
+import { setVideoReaction } from "../src/data/videos.ts";
 
 type RecordedRequest = { path: string; init?: RequestInit };
 
@@ -156,18 +156,31 @@ test("later batches explicitly address the same token and cursor", async (t) => 
   assert.equal(query.get("count"), "20");
 });
 
-test("shorts like and unlike use the shared counter endpoint", async (t) => {
-  const requested = stubFetch(t, (_path, init) => ({
-    likes: init?.method === "POST" ? 9 : 8,
-  }));
+test("video reactions submit account-scoped PUT requests without visitId", async (t) => {
+  const requested = stubFetch(t, (_path, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { reaction?: string };
+    return {
+      reaction: body.reaction ?? "none",
+      likes: body.reaction === "like" ? 9 : 8,
+      dislikes: body.reaction === "dislike" ? 2 : 1,
+    };
+  });
 
-  assert.equal(await setVideoLike("video-short", true), 9);
-  assert.equal(await setVideoLike("video-short", false), 8);
+  assert.deepEqual(await setVideoReaction("video-short", "like"), {
+    reaction: "like",
+    likes: 9,
+    dislikes: 1,
+  });
+  assert.deepEqual(await setVideoReaction("video-short", "dislike"), {
+    reaction: "dislike",
+    likes: 8,
+    dislikes: 2,
+  });
   assert.deepEqual(
-    requested.map(({ path, init }) => [path, init?.method]),
+    requested.map(({ path, init }) => [path, init?.method, JSON.parse(String(init?.body))]),
     [
-      ["/api/video/video-short/like", "POST"],
-      ["/api/video/video-short/like", "DELETE"],
+      ["/api/video/video-short/reaction", "PUT", { reaction: "like" }],
+      ["/api/video/video-short/reaction", "PUT", { reaction: "dislike" }],
     ]
   );
 });

@@ -1,6 +1,12 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { hideVideo, type ShortsItem } from "@/data/videos";
+import { nextVideoReaction, type VideoReaction } from "@/lib/videoReaction";
+import type {
+  ShortsReactionListener,
+  ShortsReactionOutcome,
+  ShortsReactionSnapshot,
+} from "./shortsReactionQueue";
 import {
   copyExistingVideoShareURL,
   createAndCopyVideoShare,
@@ -16,6 +22,7 @@ import type { ShortsKeyboardSeekPreview } from "./useShortsKeyboard";
 import { useShortsPlaybackPreferences } from "./useShortsPlaybackPreferences";
 import { useShortsSlideGestures } from "./useShortsSlideGestures";
 import { useShortsSlidePlayback } from "./useShortsSlidePlayback";
+import type { ShortsSlideTelemetryCallbacks } from "./useShortsTelemetry";
 import { useShortsViewTracker } from "./useShortsViewTracker";
 
 export type ShortsSlideProps = {
@@ -46,8 +53,22 @@ export type ShortsSlideProps = {
   isFullscreen: boolean;
   onRequestFullscreen: () => Promise<boolean>;
   onClearScreenChange: (clear: boolean) => void;
-  onLikeToggle: (videoId: string, liked: boolean) => Promise<number | null>;
-  hasLiked: (videoId: string, serverReaction?: ShortsItem["reaction"]) => boolean;
+  onReactionChange: (
+    videoId: string,
+    nextReaction: VideoReaction,
+    baseline: ShortsReactionSnapshot
+  ) => { optimistic: ShortsReactionSnapshot; promise: Promise<ShortsReactionOutcome> };
+  getReactionState: (
+    videoId: string,
+    serverReaction?: ShortsItem["reaction"],
+    serverLikes?: number
+  ) => ShortsReactionSnapshot;
+  subscribeReactionState: (
+    videoId: string,
+    listener: ShortsReactionListener
+  ) => () => void;
+  onDislikeSuccess: (itemKey: string) => void;
+  onCancelDislikeAdvance: () => void;
   registerKeyboardLikeHandler: (itemKey: string, handler: (() => void) | null) => void;
   canHide: boolean;
   onHideSuccess: (itemKey: string) => void;
@@ -58,6 +79,7 @@ export type ShortsSlideProps = {
   onUserPausedChange: (index: number, isPaused: boolean) => void;
   isVideoPausedByUser: (index: number) => boolean;
   viewedIdsRef: React.MutableRefObject<Set<string>>;
+  telemetry: ShortsSlideTelemetryCallbacks;
   onRouteClick: (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => void;
   showHud: (text: string, icon?: React.ReactNode) => void;
   onShareCopied: () => void;
@@ -92,8 +114,11 @@ function ShortsSlideImpl({
   isFullscreen,
   onRequestFullscreen,
   onClearScreenChange,
-  onLikeToggle,
-  hasLiked,
+  onReactionChange,
+  getReactionState,
+  subscribeReactionState,
+  onDislikeSuccess,
+  onCancelDislikeAdvance,
   registerKeyboardLikeHandler,
   canHide,
   onHideSuccess,
@@ -104,6 +129,7 @@ function ShortsSlideImpl({
   onUserPausedChange,
   isVideoPausedByUser,
   viewedIdsRef,
+  telemetry,
   onRouteClick,
   showHud,
   onShareCopied,
@@ -127,19 +153,40 @@ function ShortsSlideImpl({
     pendingShareURLRef.current = "";
   }, [item.id]);
 
-  const [isLiked, setIsLiked] = useState(() => hasLiked(item.id, item.reaction));
-  const [likeCount, setLikeCount] = useState(item.likes ?? 0);
-  const [heartBurst, setHeartBurst] = useState<{ key: number; x: number; y: number } | null>(null);
-  const heartBurstTimerRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (heartBurstTimerRef.current !== null) window.clearTimeout(heartBurstTimerRef.current);
-    },
-    []
-  );
+  const initialReactionState = getReactionState(item.id, item.reaction, item.likes);
+  const [reaction, setReaction] = useState<VideoReaction>(initialReactionState.reaction);
+  const [likeCount, setLikeCount] = useState(initialReactionState.likes);
+  const reactionRef = useRef<VideoReaction>(initialReactionState.reaction);
+  reactionRef.current = reaction;
+  const likeCountRef = useRef(initialReactionState.likes);
+  likeCountRef.current = likeCount;
+  const mountedRef = useRef(true);
+  const [likeBurst, setLikeBurst] = useState<{ key: number; x: number; y: number } | null>(null);
+  const likeBurstTimerRef = useRef<number | null>(null);
   useEffect(() => {
-    setIsLiked(hasLiked(item.id, item.reaction));
-  }, [hasLiked, item.id, item.reaction]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (likeBurstTimerRef.current !== null) window.clearTimeout(likeBurstTimerRef.current);
+    };
+  }, []);
+  useEffect(() => {
+    const snapshot = getReactionState(item.id, item.reaction, item.likes);
+    reactionRef.current = snapshot.reaction;
+    likeCountRef.current = snapshot.likes;
+    setReaction(snapshot.reaction);
+    setLikeCount(snapshot.likes);
+  }, [getReactionState, item.id, item.likes, item.reaction]);
+  useEffect(
+    () =>
+      subscribeReactionState(item.id, (snapshot) => {
+        reactionRef.current = snapshot.reaction;
+        likeCountRef.current = snapshot.likes;
+        setReaction(snapshot.reaction);
+        setLikeCount(snapshot.likes);
+      }),
+    [item.id, subscribeReactionState]
+  );
 
   const playback = useShortsSlidePlayback({
     item,
@@ -158,6 +205,7 @@ function ShortsSlideImpl({
     onUserPausedChange,
     isVideoPausedByUser,
     showHud,
+    telemetry,
     loopDebugProbeRef,
   });
 
@@ -168,26 +216,45 @@ function ShortsSlideImpl({
     viewedIdsRef,
   });
 
-  function showHeartBurst(x: number, y: number) {
-    if (heartBurstTimerRef.current !== null) window.clearTimeout(heartBurstTimerRef.current);
-    setHeartBurst({ key: Date.now(), x, y });
-    heartBurstTimerRef.current = window.setTimeout(() => {
-      heartBurstTimerRef.current = null;
-      setHeartBurst(null);
+  function showLikeBurst(x: number, y: number) {
+    if (likeBurstTimerRef.current !== null) window.clearTimeout(likeBurstTimerRef.current);
+    setLikeBurst({ key: Date.now(), x, y });
+    likeBurstTimerRef.current = window.setTimeout(() => {
+      likeBurstTimerRef.current = null;
+      setLikeBurst(null);
     }, 700);
   }
 
-  function setLiked(liked: boolean) {
-    setIsLiked(liked);
-    void onLikeToggle(item.id, liked).then((serverLikes) => {
-      if (serverLikes === null) setIsLiked(!liked);
-      else setLikeCount(serverLikes);
+  function applyReaction(
+    nextReaction: VideoReaction,
+    options: { notifyDislike?: boolean } = {}
+  ) {
+    const previousReaction = reactionRef.current;
+    if (nextReaction === previousReaction) return;
+    const baseline: ShortsReactionSnapshot = {
+      reaction: previousReaction,
+      likes: likeCountRef.current,
+    };
+    if (nextReaction !== "dislike") {
+      onCancelDislikeAdvance();
+    }
+    const { promise } = onReactionChange(item.id, nextReaction, baseline);
+
+    void promise.then((outcome) => {
+      if (!mountedRef.current || outcome.superseded) return;
+      if (outcome.status === "failed") {
+        showHud("操作失败，请重试", <AlertCircle size={16} />);
+        return;
+      }
+      if (options.notifyDislike && outcome.result.reaction === "dislike") {
+        onDislikeSuccess(itemKey);
+      }
     });
   }
 
   function handleDoubleClickLike(x: number, y: number) {
-    showHeartBurst(x, y);
-    if (!isLiked) setLiked(true);
+    showLikeBurst(x, y);
+    if (reactionRef.current !== "like") applyReaction("like");
   }
 
   const keyboardLikeHandlerRef = useRef<() => void>(() => undefined);
@@ -204,20 +271,26 @@ function ShortsSlideImpl({
     return () => registerKeyboardLikeHandler(itemKey, null);
   }, [itemKey, registerKeyboardLikeHandler]);
 
-  function handleHeartClick(e: React.MouseEvent<HTMLButtonElement>) {
+  function handleLikeClick(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    const willLike = !isLiked;
-    if (willLike) {
+    const nextReaction = nextVideoReaction(reactionRef.current, "like");
+    if (nextReaction === "like") {
       const slideRect = slideRef.current?.getBoundingClientRect();
       const btnRect = e.currentTarget.getBoundingClientRect();
       if (slideRect) {
-        showHeartBurst(
+        showLikeBurst(
           btnRect.left + btnRect.width / 2 - slideRect.left,
           btnRect.top + btnRect.height / 2 - slideRect.top
         );
       }
     }
-    setLiked(willLike);
+    applyReaction(nextReaction);
+  }
+
+  function handleDislikeClick(e: React.MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    const nextReaction = nextVideoReaction(reactionRef.current, "dislike");
+    applyReaction(nextReaction, { notifyDislike: true });
   }
 
   async function handleShareClick(e: React.MouseEvent<HTMLButtonElement>) {
@@ -367,7 +440,7 @@ function ShortsSlideImpl({
                 sourceMessage={playback.sourceMessage}
                 getVideoElement={getVideoElement}
                 onPlaybackRetry={playback.handlePlaybackRetry}
-                heartBurst={heartBurst}
+                likeBurst={likeBurst}
               />
 
               <ShortsSlideProgressBar
@@ -421,7 +494,7 @@ function ShortsSlideImpl({
             detailPath={detailPath}
             sourceLabel={item.sourceLabel}
             isActive={isActive}
-            isLiked={isLiked}
+            reaction={reaction}
             likeCount={likeCount}
             isSharing={isSharing}
             canHide={canHide}
@@ -429,7 +502,8 @@ function ShortsSlideImpl({
             canGoPrevious={canGoPrevious}
             canGoNext={canGoNext}
             onRouteClick={onRouteClick}
-            onHeartClick={handleHeartClick}
+            onLikeClick={handleLikeClick}
+            onDislikeClick={handleDislikeClick}
             onShareClick={handleShareClick}
             onHideClick={handleHideClick}
             onStep={goToAdjacentSlide}

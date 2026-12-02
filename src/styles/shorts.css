@@ -841,6 +841,16 @@ html.shorts-document-scroll.is-pager-driven body {
     gap: 12px;
   }
 
+  .shorts-drive-badge {
+    width: 38px;
+    height: 38px;
+  }
+
+  .shorts-slide__action {
+    width: 40px;
+    height: 40px;
+  }
+
   .shorts-slide__overlay {
     right: calc(80px + env(safe-area-inset-right));
   }
@@ -849,51 +859,57 @@ html.shorts-document-scroll.is-pager-driven body {
 /* 点赞激活态 */
 .shorts-slide__action.is-liked {
   color: #ff4060;
-  animation: heart-active-bounce 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  animation: like-active-bounce 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
-@keyframes heart-active-bounce {
+/* 点踩激活态 */
+.shorts-slide__action.is-disliked {
+  color: var(--warning);
+  animation: like-active-bounce 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes like-active-bounce {
   0% { transform: scale(1); }
   50% { transform: scale(1.22); }
   100% { transform: scale(1); }
 }
 
-/* ---------- 双击点赞的心形飞起动画 ---------- */
-.shorts-slide__heart-burst {
+/* ---------- 双击点赞的飞起动画 ---------- */
+.shorts-slide__like-burst {
   position: absolute;
-  /* x/y 通过 inline style 设置，加 translate 让心形以指点为中心 */
+  /* x/y 通过 inline style 设置，加 translate 让图标以指点为中心 */
   transform: translate(-50%, -50%);
   color: #ff4060;
   pointer-events: none;
   z-index: 18;
-  animation: shorts-heart-pop 650ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  animation: shorts-like-pop 650ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
   filter: drop-shadow(0 4px 16px rgba(255, 64, 96, 0.7));
 }
 
-@keyframes shorts-heart-pop {
+@keyframes shorts-like-pop {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.3) rotate(-16deg);
+    transform: translate(-50%, -50%) scale(0.3) rotate(-18deg);
   }
   30% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.25) rotate(-6deg);
+    transform: translate(-50%, -50%) scale(1.22) rotate(-6deg);
   }
   50% {
     opacity: 1;
-    transform: translate(-50%, -60%) scale(1.05) rotate(4deg);
+    transform: translate(-50%, -60%) scale(1.04) rotate(4deg);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -105%) scale(0.7) rotate(12deg);
+    transform: translate(-50%, -105%) scale(0.72) rotate(12deg);
   }
 }
 
-/* 点赞爱心是用户明确要求始终保留的即时操作反馈。即使系统开启“减少动态
+/* 点赞反馈动画是用户明确要求始终保留的即时操作反馈。即使系统开启“减少动态
    效果”，也只为这一项恢复完整动画；网站中的其他动效仍遵循系统设置。 */
 @media (prefers-reduced-motion: reduce) {
-  .shorts-slide__heart-burst {
-    animation: shorts-heart-pop 650ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards !important;
+  .shorts-slide__like-burst {
+    animation: shorts-like-pop 650ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards !important;
   }
 }
 

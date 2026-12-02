@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Share2, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useToast } from "./ToastContext";
 import type { VideoDetail } from "@/types";
-import { setVideoVisitReaction } from "@/data/videos";
+import { setVideoReaction, type VideoReactionResult } from "@/data/videos";
 import { formatCount } from "@/lib/format";
 import {
   applyVideoReactionTransition,
-  createVideoReactionVisitId,
   nextVideoReaction,
+  normalizeVideoReaction,
   type SelectableVideoReaction,
   type VideoReaction,
   type VideoReactionCounts,
@@ -22,14 +22,14 @@ type Props = {
   onDeleteVideo: () => void;
   deleteSaving?: boolean;
   canDelete?: boolean;
-  onReactionCountsChange?: (counts: VideoReactionCounts) => void;
+  onReactionChange?: (result: VideoReactionResult) => void;
 };
 
 /**
  * 视频操作工具条。
  * - 整体是一张浮起的圆角玻璃卡，比上一版的横线分隔更"成体"。
- * - 每次详情页访问生成一张从 none 开始的匿名临时选票。
- * - 点赞 / 点踩在本次访问内互斥，可取消，也可直接切换。
+ * - 点赞 / 点踩按当前登录账号持久化，初始态直接回显后端返回的 `video.reaction`。
+ * - 点赞 / 点踩互斥，可取消，也可直接切换。
  * - 删除是唯一的管理操作，hover 时露出 danger 色。
  */
 export function VideoActions({
@@ -37,24 +37,25 @@ export function VideoActions({
   onDeleteVideo,
   deleteSaving,
   canDelete = true,
-  onReactionCountsChange,
+  onReactionChange,
 }: Props) {
   const { show } = useToast();
+  const initialReaction = normalizeVideoReaction(video.reaction);
   const [likes, setLikes] = useState(video.likes ?? 0);
   const [dislikes, setDislikes] = useState(video.dislikes ?? 0);
-  const [reaction, setReaction] = useState<VideoReaction>("none");
+  const [reaction, setReaction] = useState<VideoReaction>(initialReaction);
   const [reactionPending, setReactionPending] = useState(false);
   const [shareState, setShareState] = useState<
     "idle" | "creating" | "copy-ready" | "copied" | "error"
   >("idle");
-  const visitId = useMemo(createVideoReactionVisitId, [video.id]);
   const countsRef = useRef<VideoReactionCounts>({
     likes: video.likes ?? 0,
     dislikes: video.dislikes ?? 0,
   });
-  const reactionRef = useRef<VideoReaction>("none");
+  const reactionRef = useRef<VideoReaction>(initialReaction);
   const reactionPendingRef = useRef(false);
   const reactionTouchedRef = useRef(false);
+  const reactionConfirmedRef = useRef(false);
   const mountedRef = useRef(true);
   const shareResetTimer = useRef<number | null>(null);
   const pendingShareURL = useRef("");
@@ -64,13 +65,15 @@ export function VideoActions({
       likes: video.likes ?? 0,
       dislikes: video.dislikes ?? 0,
     };
+    const nextReaction = normalizeVideoReaction(video.reaction);
     countsRef.current = initialCounts;
-    reactionRef.current = "none";
+    reactionRef.current = nextReaction;
     reactionPendingRef.current = false;
     reactionTouchedRef.current = false;
+    reactionConfirmedRef.current = false;
     setLikes(initialCounts.likes);
     setDislikes(initialCounts.dislikes);
-    setReaction("none");
+    setReaction(nextReaction);
     setReactionPending(false);
     setShareState("idle");
     pendingShareURL.current = "";
@@ -80,8 +83,8 @@ export function VideoActions({
     }
   }, [video.id]);
 
-  // 命中详情缓存时，父级会在后台刷新总数。用户尚未操作前跟随服务端；
-  // 一旦本次选票开始切换，就由 reaction 接口的权威响应维护数字，避免旧快照
+  // 命中详情缓存时，父级会在后台刷新总数与账号互动态。用户尚未操作前跟随服务端；
+  // 一旦本次页面内发生操作，就由 reaction 接口的权威响应维护状态，避免旧快照
   // 覆盖刚完成的乐观更新。
   useEffect(() => {
     if (reactionTouchedRef.current) return;
@@ -89,10 +92,13 @@ export function VideoActions({
       likes: video.likes ?? 0,
       dislikes: video.dislikes ?? 0,
     };
+    const nextReaction = normalizeVideoReaction(video.reaction);
     countsRef.current = nextCounts;
+    reactionRef.current = nextReaction;
     setLikes(nextCounts.likes);
     setDislikes(nextCounts.dislikes);
-  }, [video.likes, video.dislikes]);
+    setReaction(nextReaction);
+  }, [video.likes, video.dislikes, video.reaction]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -130,22 +136,19 @@ export function VideoActions({
     applyCounts(optimisticCounts);
 
     try {
-      const result = await setVideoVisitReaction(
-        video.id,
-        visitId,
-        nextReaction
-      );
+      const result = await setVideoReaction(video.id, nextReaction);
       if (!mountedRef.current) return;
+      reactionConfirmedRef.current = true;
       reactionRef.current = result.reaction;
       setReaction(result.reaction);
-      const confirmedCounts = {
+      applyCounts({
         likes: result.likes,
         dislikes: result.dislikes,
-      };
-      applyCounts(confirmedCounts);
-      onReactionCountsChange?.(confirmedCounts);
+      });
+      onReactionChange?.(result);
     } catch {
       if (!mountedRef.current) return;
+      reactionTouchedRef.current = reactionConfirmedRef.current;
       reactionRef.current = previousReaction;
       setReaction(previousReaction);
       applyCounts(previousCounts);

@@ -27,6 +27,7 @@ import type { useShortsAudio } from "./useShortsAudio";
 import type { ShortsKeyboardSeekPreview } from "./useShortsKeyboard";
 import { useShortsLoopWatchdog } from "./useShortsLoopWatchdog";
 import { formatClock, getMediaErrorName } from "./shortsFormat";
+import type { ShortsSlideTelemetryCallbacks } from "./useShortsTelemetry";
 
 // WebKit 会在极短的解码抖动中发 waiting。延迟一点再展示，避免视频画面
 // 仍在连续推进时闪出或残留加载图标。
@@ -49,6 +50,7 @@ export type ShortsSlidePlaybackOptions = {
   onUserPausedChange: (index: number, isPaused: boolean) => void;
   isVideoPausedByUser: (index: number) => boolean;
   showHud: (text: string, icon?: React.ReactNode) => void;
+  telemetry?: ShortsSlideTelemetryCallbacks;
   loopDebugProbeRef?: React.MutableRefObject<ShortsLoopDebugProbe | null>;
 };
 
@@ -70,15 +72,18 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     onUserPausedChange,
     isVideoPausedByUser,
     showHud,
+    telemetry,
     loopDebugProbeRef,
   } = options;
 
   const isActiveRef = useRef(isActive);
   const mutedRef = useRef(muted);
   const indexRef = useRef(index);
+  const telemetryRef = useRef(telemetry);
   isActiveRef.current = isActive;
   mutedRef.current = muted;
   indexRef.current = index;
+  telemetryRef.current = telemetry;
 
   const hasStartedPlayingRef = useRef(false);
   const lastObservedMediaTimeRef = useRef<number | null>(null);
@@ -235,6 +240,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
       if (isActiveRef.current) onClearScreenChange(false);
       setPaused(true);
       setIsBuffering(false);
+      telemetryRef.current?.onPause();
       needsPriority();
     },
     [needsPriority, onClearScreenChange, setIsBuffering]
@@ -250,11 +256,22 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
       setPlaybackFailure(null);
       setPaused(false);
       setIsBuffering(false);
+      telemetryRef.current?.markPresented();
       if (mediaTime !== undefined && Number.isFinite(mediaTime) && !scrubbingRef.current) {
         updateCurrentTime(mediaTime);
+        if (!document.hidden) {
+          const video = getVideoElement();
+          if (video && !video.paused && !video.ended && !video.seeking) {
+            const knownDuration =
+              Number.isFinite(video.duration) && video.duration > 0
+                ? video.duration
+                : durationRef.current || undefined;
+            telemetryRef.current?.onTimeUpdate(mediaTime, knownDuration, true);
+          }
+        }
       }
     },
-    [setIsBuffering, updateCurrentTime]
+    [getVideoElement, setIsBuffering, updateCurrentTime]
   );
 
   const {
@@ -449,6 +466,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
   useEffect(() => {
     const video = getVideoElement();
     if (isMarkedHidden && video) {
+      telemetryRef.current?.onPause();
       try {
         video.pause();
       } catch {
@@ -529,11 +547,28 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
       ) {
         confirmPresentedPlayback(mediaTime);
       }
+      if (
+        (hasStartedPlayingRef.current || mediaTimeAdvanced) &&
+        !loopRestartPendingRef.current &&
+        !video.seeking &&
+        !scrubbingRef.current &&
+        !video.paused &&
+        !video.ended &&
+        !isPausedByUser() &&
+        !document.hidden
+      ) {
+        const knownDuration =
+          Number.isFinite(video.duration) && video.duration > 0
+            ? video.duration
+            : durationRef.current || undefined;
+        telemetryRef.current?.onTimeUpdate(mediaTime, knownDuration, true);
+      }
       syncActivePreloadReadiness(video);
     };
 
     const handleWaiting = () => {
       if (!belongsToSlide()) return;
+      telemetryRef.current?.onPause();
       if (video.paused || isPausedByUser()) {
         setIsBuffering(false);
         return;
@@ -618,7 +653,26 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
       if (video.ended) return;
       setPaused(true);
       setIsBuffering(false);
+      telemetryRef.current?.onPause();
       if (!isPausedByUser()) needsPriority();
+    };
+
+    const handleSeeking = () => {
+      // Preserve lastMediaSec across iOS loop wrap (`currentTime = 0`) so the
+      // next presented frame is still counted as a loop; pause on manual seeks.
+      if (!belongsToSlide() || loopRestartPendingRef.current) return;
+      telemetryRef.current?.onPause();
+    };
+
+    const handleEnded = () => {
+      if (!belongsToSlide() || !hasStartedPlayingRef.current || document.hidden) return;
+      const knownDuration =
+        Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : durationRef.current;
+      if (knownDuration > 0) {
+        telemetryRef.current?.onTimeUpdate(knownDuration, knownDuration, true);
+      }
     };
 
     const handleLoadStart = () => {
@@ -654,6 +708,8 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     video.addEventListener("progress", handleProgress);
     video.addEventListener("play", handlePlay);
     video.addEventListener("pause", handlePause);
+    video.addEventListener("seeking", handleSeeking);
+    video.addEventListener("ended", handleEnded);
     video.addEventListener("loadstart", handleLoadStart);
     video.addEventListener("stalled", handleStalled);
     video.addEventListener("error", handleError);
@@ -673,6 +729,8 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
       video.removeEventListener("progress", handleProgress);
       video.removeEventListener("play", handlePlay);
       video.removeEventListener("pause", handlePause);
+      video.removeEventListener("seeking", handleSeeking);
+      video.removeEventListener("ended", handleEnded);
       video.removeEventListener("loadstart", handleLoadStart);
       video.removeEventListener("stalled", handleStalled);
       video.removeEventListener("error", handleError);

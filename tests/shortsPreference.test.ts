@@ -102,17 +102,14 @@ const shortsHudSource = readFileSync(
   "utf8"
 );
 
-test("shorts does not keep recommendation preference from likes or watch time", () => {
+test("shorts feeds use server token cursor with account reactions and no legacy client preference payload", () => {
   assert.doesNotMatch(shortsPageSource, /currentTime\s*>=\s*3/);
   assert.doesNotMatch(shortsPageSource, /onPreferenceReady/);
   assert.doesNotMatch(shortsPageSource, /preferredFromVideoId/);
   assert.doesNotMatch(videosDataSource, /preferredFromVideoId/);
   assert.doesNotMatch(shortsFeedSource + useShortsFeedSource, /preferred|watchTime|seenIds/i);
 
-  const match = /const handleLikeToggle[\s\S]*?const hasLiked/.exec(shortsPageOnlySource);
-  assert.ok(match, "handleLikeToggle block should be present");
-  assert.doesNotMatch(match[0], /preferred/i);
-  assert.match(match[0], /setVideoVisitReaction\(/);
+  assert.match(shortsPageOnlySource, /submit:\s*setVideoReaction/);
   assert.doesNotMatch(videosDataSource, /JSON\.stringify\(\{ seenIds, count \}\)/);
   assert.match(
     videosDataSource,
@@ -121,10 +118,13 @@ test("shorts does not keep recommendation preference from likes or watch time", 
   assert.match(videosDataSource, /read<ShortsNextResponse>\(\s*`\/api\/shorts\/next\?/);
 });
 
-test("shorts uses idempotent reactions, rolling prewarm and non-blocking view tracking", () => {
+test("shorts uses account reactions, watch telemetry, positive after-anchor, rolling prewarm and non-blocking view tracking", () => {
   assert.match(shortsItemSource, /reaction\?:/);
-  assert.match(shortsPageOnlySource, /const \[visitId\] = useState\(loadOrCreateShortsVisitId\);/);
-  assert.match(shortsPageOnlySource, /useShortsFeed\(\s*activeIndex,\s*handleQueueReset,\s*mode,\s*visitId\s*\)/);
+  assert.doesNotMatch(shortsPageOnlySource, /visitId|loadOrCreateShortsVisitId/);
+  assert.match(shortsPageOnlySource, /useShortsTelemetry\(/);
+  assert.match(shortsPageOnlySource, /createShortsReactionQueue\(/);
+  assert.match(shortsPageOnlySource, /prepareAfterVideoId:/);
+  assert.match(shortsActionRailSource, /data-shorts-dislike=""/);
   assert.match(shortsPageOnlySource, /prewarmShorts\(upcoming,/);
   assert.match(shortsSlideSource, /useShortsViewTracker\(/);
   assert.match(shortsViewTrackerSource, /void recordView\(videoId\)/);
@@ -359,10 +359,10 @@ test("shorts double space likes without toggling playback", () => {
   );
 });
 
-test("shorts keeps the full heart animation when reduced motion is enabled", () => {
+test("shorts keeps the full like burst animation when reduced motion is enabled", () => {
   assert.match(
     shortsCssSource,
-    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.shorts-slide__heart-burst\s*\{\s*animation:\s*shorts-heart-pop 650ms cubic-bezier\(0\.175,\s*0\.885,\s*0\.32,\s*1\.275\) forwards !important;/
+    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.shorts-slide__like-burst\s*\{\s*animation:\s*shorts-like-pop 650ms cubic-bezier\(0\.175,\s*0\.885,\s*0\.32,\s*1\.275\) forwards !important;/
   );
 });
 
@@ -645,7 +645,7 @@ test("shorts hidden overlay keeps only the concise confirmation", () => {
 });
 
 test("shorts hide action uses a concise label and advances by stable feed key", () => {
-  assert.match(shortsActionRailSource, /aria-label="隐藏"[\s\S]*?<EyeOff\b/);
+  assert.match(shortsActionRailSource, /aria-label="隐藏"[\s\S]*?<ShortsHideIcon\b/);
   assert.doesNotMatch(shortsActionRailSource, /<span className="shorts-slide__action-count">隐藏<\/span>/);
   assert.doesNotMatch(shortsPageSource, /已选择不再展示，正在滑至下一首/);
   assert.match(
@@ -663,7 +663,7 @@ test("shorts creates and copies the existing one-time video share", () => {
   );
   assert.match(
     shortsActionRailSource,
-    /aria-label="分享"[\s\S]*?disabled=\{isSharing\}[\s\S]*?onClick=\{onShareClick\}[\s\S]*?<Forward\b/
+    /aria-label="分享"[\s\S]*?disabled=\{isSharing\}[\s\S]*?onClick=\{onShareClick\}[\s\S]*?<ShortsShareIcon\b/
   );
   assert.match(shortsSlideSource, /copyExistingVideoShareURL\(pendingShareURLRef\.current\)/);
   assert.match(shareClipboardSource, /navigator\.clipboard\?\.writeText/);
@@ -999,7 +999,10 @@ test("shorts keeps per-swipe work off the queue length", () => {
     "handleActiveNeedsPriority",
     "handleSourceCached",
     "isVideoPausedByUser",
-    "hasLiked",
+    "handleReactionChange",
+    "getReactionState",
+    "subscribeReactionState",
+    "cancelDislikeAdvance",
     "showHud",
     "commitActiveIndex",
   ]) {

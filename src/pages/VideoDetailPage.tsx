@@ -32,6 +32,7 @@ import {
   readCachedTags,
   recordView,
   updateVideoTags,
+  type VideoReactionResult,
 } from "@/data/videos";
 import * as adminApi from "@/admin/api";
 import {
@@ -56,13 +57,13 @@ import {
   subscribeVideoDeletions,
 } from "@/lib/videoDeletions";
 import { scrollPageTo, usePageScrollRoot } from "@/lib/pageScroll";
+import { subscribeSessionCleanup } from "@/lib/sessionCleanup";
 import type {
   TagItem,
   VideoCollectionSummary,
   VideoDetail,
   VideoItem,
 } from "@/types";
-import type { VideoReactionCounts } from "@/lib/videoReaction";
 import "@/styles/video-detail-dialogs.css";
 
 const DETAIL_CACHE_LIMIT = 20;
@@ -86,6 +87,12 @@ subscribeVideoDeletions((id) => {
     cachedRecommendationsByID.set(key, filterDeletedVideos(videos));
   }
   // Summaries have no member IDs; invalidate them to refresh counts/indices.
+  cachedCollectionSummariesByID.clear();
+});
+
+subscribeSessionCleanup(() => {
+  cachedVideoDetailsByID.clear();
+  cachedRecommendationsByID.clear();
   cachedCollectionSummariesByID.clear();
 });
 
@@ -210,8 +217,8 @@ function VideoDetailContent({ id }: { id?: string }) {
   const [deleteDriveNames, setDeleteDriveNames] = useState<Map<string, string>>(
     () => buildVideoSourceNameMap([])
   );
-  const reactionCountsRef = useRef<
-    (VideoReactionCounts & { videoId: string }) | null
+  const reactionSnapshotRef = useRef<
+    (VideoReactionResult & { videoId: string }) | null
   >(null);
 
   useDocumentScrollLock(deleteOpen && isAdmin);
@@ -247,12 +254,13 @@ function VideoDetailContent({ id }: { id?: string }) {
       .then((d) => {
         if (!active) return;
         let stableDetail = isVideoDeleted(id) ? null : d;
-        const localReactionCounts = reactionCountsRef.current;
-        if (stableDetail && localReactionCounts?.videoId === stableDetail.id) {
+        const localReaction = reactionSnapshotRef.current;
+        if (stableDetail && localReaction?.videoId === stableDetail.id) {
           stableDetail = {
             ...stableDetail,
-            likes: localReactionCounts.likes,
-            dislikes: localReactionCounts.dislikes,
+            reaction: localReaction.reaction,
+            likes: localReaction.likes,
+            dislikes: localReaction.dislikes,
           };
         }
 
@@ -456,6 +464,9 @@ function VideoDetailContent({ id }: { id?: string }) {
     try {
       const videoID = detail.id;
       const updated = await updateVideoTags(videoID, nextTags);
+      // Tag changes affect multi-signal related recommendations on the server;
+      // drop the cached rail for this video so future visits fetch fresh items.
+      cachedRecommendationsByID.delete(videoID);
       // Merge into the latest detail: reactions or a background refresh may
       // have landed while the request was in flight.
       setDetail((current) => {
@@ -574,17 +585,18 @@ function VideoDetailContent({ id }: { id?: string }) {
     recordView(detail.id).catch(() => undefined);
   }
 
-  const handleReactionCountsChange = useCallback(
-    (counts: VideoReactionCounts) => {
+  const handleReactionChange = useCallback(
+    (result: VideoReactionResult) => {
       if (id) {
-        reactionCountsRef.current = { videoId: id, ...counts };
+        reactionSnapshotRef.current = { videoId: id, ...result };
       }
       setDetail((current) => {
         if (!current) return current;
         const nextDetail = {
           ...current,
-          likes: counts.likes,
-          dislikes: counts.dislikes,
+          reaction: result.reaction,
+          likes: result.likes,
+          dislikes: result.dislikes,
         };
         rememberVideoDetail({ detail: nextDetail });
         return nextDetail;
@@ -672,7 +684,7 @@ function VideoDetailContent({ id }: { id?: string }) {
                     onDeleteVideo={handleOpenDelete}
                     deleteSaving={deleteSaving}
                     canDelete={isAdmin}
-                    onReactionCountsChange={handleReactionCountsChange}
+                    onReactionChange={handleReactionChange}
                   />
                 </section>
 

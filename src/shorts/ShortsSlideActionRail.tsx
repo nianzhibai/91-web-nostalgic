@@ -1,5 +1,8 @@
 import { Link } from "react-router";
-import { ChevronDown, ChevronUp, EyeOff, Forward, Heart } from "lucide-react";
+import { ChevronDown, ChevronUp, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ShortsHideIcon } from "@/components/icons/ShortsHideIcon";
+import { ShortsShareIcon } from "@/components/icons/ShortsShareIcon";
+import type { VideoReaction } from "@/lib/videoReaction";
 import { SHORTS_ACTION_SHORTCUTS } from "./controlShortcuts";
 import { ShortsTooltip } from "./ShortsTooltip";
 import { getDriveShortName } from "./shortsFormat";
@@ -8,7 +11,7 @@ type ShortsSlideActionRailProps = {
   detailPath: string;
   sourceLabel?: string;
   isActive: boolean;
-  isLiked: boolean;
+  reaction: VideoReaction;
   likeCount: number;
   isSharing: boolean;
   canHide: boolean;
@@ -16,7 +19,8 @@ type ShortsSlideActionRailProps = {
   canGoPrevious: boolean;
   canGoNext: boolean;
   onRouteClick: (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => void;
-  onHeartClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onLikeClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onDislikeClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onShareClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onHideClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStep: (direction: -1 | 1) => void;
@@ -26,7 +30,7 @@ export function ShortsSlideActionRail({
   detailPath,
   sourceLabel,
   isActive,
-  isLiked,
+  reaction,
   likeCount,
   isSharing,
   canHide,
@@ -34,11 +38,14 @@ export function ShortsSlideActionRail({
   canGoPrevious,
   canGoNext,
   onRouteClick,
-  onHeartClick,
+  onLikeClick,
+  onDislikeClick,
   onShareClick,
   onHideClick,
   onStep,
 }: ShortsSlideActionRailProps) {
+  const isLiked = reaction === "like";
+  const isDisliked = reaction === "dislike";
   return (
     <div className="shorts-slide__sidebar">
       <aside
@@ -73,12 +80,33 @@ export function ShortsSlideActionRail({
             aria-label={isLiked ? "取消点赞" : "点赞"}
             aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.like}
             aria-pressed={isLiked}
-            onClick={onHeartClick}
+            onClick={onLikeClick}
           >
-            <Heart size={34} fill="currentColor" strokeWidth={1.5} />
+            <ThumbsUp size={30} fill="currentColor" strokeWidth={1.75} />
             <span className="shorts-slide__action-label">
               {likeCount > 0 ? likeCount.toLocaleString("zh-CN") : "点赞"}
             </span>
+          </button>
+        </ShortsTooltip>
+
+        <ShortsTooltip
+          label={isDisliked ? "取消点踩" : "点踩"}
+          shortcut={SHORTS_ACTION_SHORTCUTS.dislike}
+          placement="left"
+          anchorIcon
+        >
+          <button
+            type="button"
+            data-shorts-dislike=""
+            data-shorts-no-swipe=""
+            className={`shorts-slide__action ${isDisliked ? "is-disliked" : ""}`}
+            aria-label={isDisliked ? "取消点踩" : "点踩"}
+            aria-keyshortcuts={SHORTS_ACTION_SHORTCUTS.dislike}
+            aria-pressed={isDisliked}
+            onClick={onDislikeClick}
+          >
+            <ThumbsDown size={30} fill="currentColor" strokeWidth={1.75} />
+            <span className="shorts-slide__action-label">点踩</span>
           </button>
         </ShortsTooltip>
 
@@ -100,7 +128,7 @@ export function ShortsSlideActionRail({
             disabled={isSharing}
             onClick={onShareClick}
           >
-            <Forward size={34} strokeWidth={3} />
+            <ShortsShareIcon size={30} />
             <span className="shorts-slide__action-label">分享</span>
           </button>
         </ShortsTooltip>
@@ -123,7 +151,7 @@ export function ShortsSlideActionRail({
               disabled={isMarkedHidden}
               onClick={onHideClick}
             >
-              <EyeOff size={30} strokeWidth={2.5} />
+              <ShortsHideIcon size={30} />
               <span className="shorts-slide__action-label">隐藏</span>
             </button>
           </ShortsTooltip>

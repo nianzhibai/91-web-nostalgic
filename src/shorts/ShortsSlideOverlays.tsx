@@ -1,4 +1,5 @@
-import { AlertCircle, EyeOff, Heart, Play } from "lucide-react";
+import { AlertCircle, Play, ThumbsUp } from "lucide-react";
+import { ShortsHideIcon } from "@/components/icons/ShortsHideIcon";
 import type { PlaybackState } from "@/lib/videoSource";
 import { selectPlaybackMode } from "@/lib/videoSource";
 
@@ -34,7 +35,7 @@ type ShortsSlideOverlaysProps = {
   sourceMessage: string | null;
   getVideoElement: () => HTMLVideoElement | null;
   onPlaybackRetry: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  heartBurst: { key: number; x: number; y: number } | null;
+  likeBurst: { key: number; x: number; y: number } | null;
 };
 
 export function ShortsSlideOverlays({
@@ -52,7 +53,7 @@ export function ShortsSlideOverlays({
   sourceMessage,
   getVideoElement,
   onPlaybackRetry,
-  heartBurst,
+  likeBurst,
 }: ShortsSlideOverlaysProps) {
   return (
     <>
@@ -136,19 +137,19 @@ export function ShortsSlideOverlays({
 
       {isMarkedHidden && (
         <div className="shorts-slide__hidden-overlay" onClick={(e) => e.stopPropagation()}>
-          <EyeOff size={38} style={{ color: "#ff4060" }} />
+          <ShortsHideIcon size={38} style={{ color: "#ff4060" }} />
           <div className="shorts-slide__hidden-title">已隐藏该视频</div>
         </div>
       )}
 
-      {heartBurst && (
+      {likeBurst && (
         <div
-          key={heartBurst.key}
-          className="shorts-slide__heart-burst"
-          style={{ left: heartBurst.x, top: heartBurst.y }}
+          key={likeBurst.key}
+          className="shorts-slide__like-burst"
+          style={{ left: likeBurst.x, top: likeBurst.y }}
           aria-hidden="true"
         >
-          <Heart size={88} fill="currentColor" strokeWidth={0} />
+          <ThumbsUp size={80} fill="currentColor" strokeWidth={1.5} />
         </div>
       )}
     </>

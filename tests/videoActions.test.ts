@@ -19,16 +19,11 @@ const infoPanelSource = readFileSync(
   "utf8"
 );
 
-test("detail reactions use one visit-scoped mutually exclusive ballot", () => {
-  assert.match(
-    actionsSource,
-    /const visitId = useMemo\(createVideoReactionVisitId, \[video\.id\]\)/
-  );
+test("detail reactions hydrate account state and submit mutually exclusive updates without visitId", () => {
+  assert.match(actionsSource, /normalizeVideoReaction\(video\.reaction\)/);
   assert.match(actionsSource, /nextVideoReaction\(previousReaction, selected\)/);
-  assert.match(
-    actionsSource,
-    /setVideoVisitReaction\(\s*video\.id,\s*visitId,\s*nextReaction\s*\)/
-  );
+  assert.match(actionsSource, /setVideoReaction\(video\.id, nextReaction\)/);
+  assert.doesNotMatch(actionsSource, /visitId|createVideoReactionVisitId/);
   assert.match(actionsSource, /onClick=\{\(\) => handleReaction\("like"\)\}/);
   assert.match(actionsSource, /onClick=\{\(\) => handleReaction\("dislike"\)\}/);
   assert.match(actionsSource, /disabled=\{reactionPending\}/);
@@ -115,22 +110,30 @@ test("detail recommendations stay stable when returning from another video", () 
   );
 });
 
-test("detail background refresh preserves confirmed local reaction counts", () => {
+test("detail background refresh preserves confirmed local reaction snapshot", () => {
   assert.match(
     detailPageSource,
-    /const reactionCountsRef = useRef<[\s\S]*VideoReactionCounts/
+    /const reactionSnapshotRef = useRef<[\s\S]*VideoReactionResult/
   );
   assert.match(
     detailPageSource,
-    /localReactionCounts\?\.videoId === stableDetail\.id/
+    /localReaction\?\.videoId === stableDetail\.id/
   );
   assert.match(
     detailPageSource,
-    /likes:\s*localReactionCounts\.likes,[\s\S]*dislikes:\s*localReactionCounts\.dislikes/
+    /reaction:\s*localReaction\.reaction,[\s\S]*likes:\s*localReaction\.likes,[\s\S]*dislikes:\s*localReaction\.dislikes/
   );
   assert.match(
     detailPageSource,
-    /reactionCountsRef\.current = \{ videoId: id, \.\.\.counts \}/
+    /reactionSnapshotRef\.current = \{ videoId: id, \.\.\.result \}/
+  );
+  assert.match(
+    detailPageSource,
+    /cachedRecommendationsByID\.delete\(videoID\)/
+  );
+  assert.match(
+    detailPageSource,
+    /subscribeSessionCleanup\(\(\) => \{[\s\S]*cachedVideoDetailsByID\.clear\(\);/
   );
 });
 

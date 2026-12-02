@@ -61,7 +61,7 @@ export type ShortsKeyboardOptions = {
 
 /**
  * 短视频页的键盘快捷键：
- * - ↑/↓ 切换上下视频，空格播放/暂停（双空格点赞），M 静音，L 点赞
+ * - ↑/↓ 切换上下视频，空格播放/暂停（双空格点赞），M 静音，L 点赞，U 点踩
  * - 桌面 K 连播、J 清屏、H 全屏；D 来源、S 分享、X 隐藏
  * - ← 按键重复时累计快退 5s/次，松开（或失焦/超时）后提交一次真实 seek
  * - → 短按快进 5s；按住 400ms 后以 2 倍速播放，松开恢复 1 倍速
@@ -148,6 +148,11 @@ export function useShortsKeyboard(options: ShortsKeyboardOptions) {
     const getActiveLikeButton = () =>
       containerRef.current?.querySelector<HTMLButtonElement>(
         `[data-index="${activeIndexRef.current}"] [data-shorts-like]`
+      ) ?? null;
+
+    const getActiveDislikeButton = () =>
+      containerRef.current?.querySelector<HTMLButtonElement>(
+        `[data-index="${activeIndexRef.current}"] [data-shorts-dislike]`
       ) ?? null;
 
     const likeVideo = (itemKey: string) => {
@@ -413,6 +418,12 @@ export function useShortsKeyboard(options: ShortsKeyboardOptions) {
         finishKeyboardSeek();
         if (e.repeat) return;
         getActiveLikeButton()?.click();
+      } else if (key === SHORTS_ACTION_SHORTCUTS.dislike) {
+        e.preventDefault();
+        finishKeyboardRightPress(false);
+        finishKeyboardSeek();
+        if (e.repeat) return;
+        getActiveDislikeButton()?.click();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         if (e.repeat) return;

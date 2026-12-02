@@ -9,6 +9,7 @@ import {
 } from "react";
 import * as api from "./api";
 import { applyTelegramEnabled, resetTelegramAvailability } from "./telegram/availability";
+import { notifySessionCleanup } from "@/lib/sessionCleanup";
 
 type AuthStatus = "loading" | "authed" | "guest" | "unavailable";
 
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const invalidateSession = useCallback(() => {
     resetTelegramAvailability();
+    notifySessionCleanup();
     setStatus("guest");
     setRole("");
   }, []);
@@ -62,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (u: string, p: string) => {
     const result = await api.login(u, p);
+    notifySessionCleanup();
     applyTelegramEnabled(result.role === "admin" && result.telegramEnabled === true);
     setStatus("authed");
     setRole(result.role ?? "");

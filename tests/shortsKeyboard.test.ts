@@ -49,12 +49,17 @@ function setup(t: TestContext) {
   let fastKey: string | null = null;
   let register: ReturnType<typeof useShortsKeyboard>["registerKeyboardLikeHandler"] = () => {};
   const likeButton = { clicks: 0, click() { this.clicks++; } };
+  const dislikeButton = { clicks: 0, click() { this.clicks++; } };
 
   const options: ShortsKeyboardOptions = {
     containerRef: {
       current: {
         querySelector: (selector: string) =>
-          selector.includes("[data-shorts-like]") ? likeButton : null,
+          selector.includes("[data-shorts-like]")
+            ? likeButton
+            : selector.includes("[data-shorts-dislike]")
+              ? dislikeButton
+              : null,
       } as unknown as HTMLDivElement,
     },
     activeIndexRef,
@@ -94,7 +99,7 @@ function setup(t: TestContext) {
   }
 
   return {
-    keys, videos, activeIndexRef, steps, paused, likeButton,
+    keys, videos, activeIndexRef, steps, paused, likeButton, dislikeButton,
     get mutes() { return mutes; },
     get preview() { return preview; },
     get fastKey() { return fastKey; },
@@ -116,7 +121,7 @@ test("browser and system shortcuts with Ctrl, Cmd or Alt are never taken over", 
   const h = setup(t);
   h.registerLike("a", () => assert.fail("must not like"));
   const video = h.videos.get("a")!;
-  for (const value of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", " ", "m", "M", "l", "L"]) {
+  for (const value of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", " ", "m", "M", "l", "L", "u", "U"]) {
     for (const modifier of ["ctrlKey", "metaKey", "altKey"] as const) {
       const event = h.press(value, { [modifier]: true });
       assert.equal(event.defaultPrevented, false, `${modifier}+${value}`);
@@ -127,6 +132,7 @@ test("browser and system shortcuts with Ctrl, Cmd or Alt are never taken over", 
   assert.deepEqual(h.steps, []);
   assert.equal(h.mutes, 0);
   assert.equal(h.likeButton.clicks, 0, "Ctrl/Cmd+L focuses the address bar instead of unliking");
+  assert.equal(h.dislikeButton.clicks, 0, "Ctrl/Cmd+U keeps browser view-source shortcut");
   assert.equal(video.currentTime, 30, "Alt+← is browser back, not a seek");
   assert.equal(video.paused, false);
 });
@@ -196,4 +202,14 @@ test("holding the right key plays the active video at 2x and releases back", t =
   h.release("ArrowRight");
   assert.equal(video.playbackRate, 1);
   assert.equal(h.fastKey, null);
+});
+
+test("L and U trigger active like and dislike buttons once per key press", t => {
+  const h = setup(t);
+  assert.equal(h.press("l").defaultPrevented, true);
+  h.press("L", { repeat: true });
+  assert.equal(h.press("u").defaultPrevented, true);
+  h.press("U", { repeat: true });
+  assert.equal(h.likeButton.clicks, 1);
+  assert.equal(h.dislikeButton.clicks, 1);
 });

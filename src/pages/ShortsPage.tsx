@@ -15,9 +15,10 @@ import {
 } from "@91/client/shorts";
 import {
   prewarmShorts,
-  setVideoVisitReaction,
+  setVideoReaction,
   type ShortsItem,
 } from "@/data/videos";
+import type { VideoReaction } from "@/lib/videoReaction";
 import {
   attachVideoSource,
   disposeVideoSource,
@@ -48,12 +49,24 @@ import {
 import { useShortsFeed } from "@/shorts/useShortsFeed";
 import {
   getShortsQueueTrimCount,
-  loadOrCreateShortsVisitId,
   readShortsFeedMode,
   shortsQueueItemKey,
   withShortsFeedMode,
   type ShortsFeedMode,
 } from "@/shorts/shortsFeed";
+import {
+  createShortsReactionQueue,
+  type ShortsReactionListener,
+  type ShortsReactionSnapshot,
+} from "@/shorts/shortsReactionQueue";
+import {
+  createShortsRecommendationAnchorState,
+  readShortsAnchorVideoId,
+  recordShortsAnchorReaction,
+  recordShortsAnchorWatchEvent,
+  resetShortsRecommendationAnchor,
+} from "@/shorts/shortsRecommendationAnchor";
+import { useShortsTelemetry } from "@/shorts/useShortsTelemetry";
 import { useShortsKeyboard } from "@/shorts/useShortsKeyboard";
 import { useShortsDesktopLayout } from "@/shorts/useShortsDesktopLayout";
 import { useShortsAudio } from "@/shorts/useShortsAudio";
@@ -140,7 +153,8 @@ function ShortsPlayback({
   onModeChange: (mode: ShortsFeedMode, restoreFocus?: boolean) => void;
 }) {
   const { isAdmin } = useAuth();
-  const [visitId] = useState(loadOrCreateShortsVisitId);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const [activeIndex, setActiveIndex] = useState(0);
   const { muted, setMuted, playWithAudioFallback } = useShortsAudio();
   const isDesktop = useShortsDesktopLayout();
@@ -260,12 +274,51 @@ function ShortsPlayback({
     []
   );
 
-  // 本地乐观点赞状态表（覆盖后端初始下发的 item.reaction），保证跨切屏/刷新一致。
-  const reactionOverridesRef = useRef<Map<string, boolean>>(new Map());
+  // 按视频串行合并的三态互动队列（保存权威 reaction 与 likes），避免快速连点并发乱序及重挂载计数回退。
+  const anchorStateRef = useRef(createShortsRecommendationAnchorState());
+  const reactionQueueRef = useRef<ReturnType<typeof createShortsReactionQueue> | null>(null);
+  if (!reactionQueueRef.current) {
+    reactionQueueRef.current = createShortsReactionQueue({
+      submit: setVideoReaction,
+      onConfirmed: (videoId, result, previousConfirmed) => {
+        if (modeRef.current === "recommend") {
+          recordShortsAnchorReaction(
+            anchorStateRef.current,
+            videoId,
+            result.reaction,
+            previousConfirmed
+          );
+        }
+      },
+    });
+  }
   const viewedIdsRef = useRef<Set<string>>(new Set());
   const prewarmedIdsRef = useRef<Set<string>>(new Set());
+  const dislikeAdvanceTimerRef = useRef<number | null>(null);
+
+  const cancelDislikeAdvance = useCallback(() => {
+    if (dislikeAdvanceTimerRef.current !== null) {
+      window.clearTimeout(dislikeAdvanceTimerRef.current);
+      dislikeAdvanceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelDislikeAdvance, [cancelDislikeAdvance]);
+
+  const telemetry = useShortsTelemetry({
+    onEventsFlushed: (events) => {
+      if (modeRef.current !== "recommend") return;
+      for (const ev of events) {
+        recordShortsAnchorWatchEvent(anchorStateRef.current, ev.videoId, ev.kind);
+      }
+    },
+  });
 
   const handleQueueReset = useCallback(() => {
+    cancelDislikeAdvance();
+    telemetry.flush({ keepalive: false, finalizeCurrent: true });
+    resetShortsRecommendationAnchor(anchorStateRef.current);
+
     const root = containerRef.current;
     const observer = slideObserverRef.current;
     root?.querySelectorAll("[data-shorts-slide]").forEach((slide) => observer?.unobserve(slide));
@@ -289,22 +342,35 @@ function ShortsPlayback({
     setCacheableSourceIds(new Set());
     setCacheWindowHighIndex(-1);
     setHudText(null);
-  }, [useDocumentScroll]);
+  }, [cancelDislikeAdvance, telemetry.flush, useDocumentScroll]);
 
   const { items, loading, empty, loadError, loadMore, trimQueueBefore } = useShortsFeed(
     activeIndex,
     handleQueueReset,
     mode,
-    visitId
+    {
+      prepareAfterVideoId: () => {
+        // Flush finalized watch events synchronously before reading the latest
+        // positive anchor so the next recommendation batch reflects recent watches.
+        telemetry.flush({ keepalive: false });
+        return readShortsAnchorVideoId(anchorStateRef.current);
+      },
+    }
   );
 
   const activeItemKey = items[activeIndex] ? shortsQueueItemKey(items[activeIndex]) : "";
   const activeItemKeyRef = useRef(activeItemKey);
   activeItemKeyRef.current = activeItemKey;
+  const activeVideoId = items[activeIndex]?.id ?? "";
+  const activeDurationSeconds = items[activeIndex]?.durationSeconds;
 
   useLayoutEffect(() => {
     activeIndexRef.current = activeIndex;
   }, [activeIndex]);
+
+  useLayoutEffect(() => {
+    telemetry.activate(activeVideoId, activeDurationSeconds);
+  }, [activeDurationSeconds, activeVideoId, telemetry.activate]);
 
   const commitActiveIndex = useCallback((nextIndex: number) => {
     const previousIndex = activeIndexRef.current;
@@ -468,34 +534,29 @@ function ShortsPlayback({
     if (index === activeIndexRef.current) setActiveReadyForPreload(false);
   }, []);
 
-  // 统一使用幂等 reaction 接口，并由持久化 visitId 保持刷新后点赞态一致。
-  const handleLikeToggle = useCallback(
-    async (videoId: string, liked: boolean): Promise<number | null> => {
-      const previous = reactionOverridesRef.current.get(videoId);
-      reactionOverridesRef.current.set(videoId, liked);
-      try {
-        const result = await setVideoVisitReaction(
-          videoId,
-          visitId,
-          liked ? "like" : "none"
-        );
-        reactionOverridesRef.current.set(videoId, result.reaction === "like");
-        return result.likes;
-      } catch {
-        if (previous === undefined) reactionOverridesRef.current.delete(videoId);
-        else reactionOverridesRef.current.set(videoId, previous);
-        return null;
-      }
-    },
-    [visitId]
+  // 统一通过按视频串行队列提交账号级三态 reaction，并在服务端确认后同步推荐锚点。
+  const handleReactionChange = useCallback(
+    (
+      videoId: string,
+      nextReaction: VideoReaction,
+      baseline: ShortsReactionSnapshot
+    ) => reactionQueueRef.current!.enqueue(videoId, nextReaction, baseline),
+    []
   );
 
-  const hasLiked = useCallback(
-    (videoId: string, serverReaction?: ShortsItem["reaction"]) => {
-      const override = reactionOverridesRef.current.get(videoId);
-      if (override !== undefined) return override;
-      return serverReaction === "like";
-    },
+  const getReactionState = useCallback(
+    (
+      videoId: string,
+      serverReaction?: ShortsItem["reaction"],
+      serverLikes?: number
+    ): ShortsReactionSnapshot =>
+      reactionQueueRef.current!.read(videoId, serverReaction, serverLikes),
+    []
+  );
+
+  const subscribeReactionState = useCallback(
+    (videoId: string, listener: ShortsReactionListener) =>
+      reactionQueueRef.current!.subscribe(videoId, listener),
     []
   );
 
@@ -816,6 +877,25 @@ function ShortsPlayback({
     };
   }, [useDocumentScroll, usePagerGestures]);
 
+  const handleDislikeSuccess = useCallback(
+    (itemKey: string) => {
+      cancelDislikeAdvance();
+      if (modeRef.current !== "recommend") return;
+      dislikeAdvanceTimerRef.current = window.setTimeout(() => {
+        dislikeAdvanceTimerRef.current = null;
+        if (activeItemKeyRef.current !== itemKey) return;
+        const root = containerRef.current;
+        if (!root) return;
+        const current = [
+          ...root.querySelectorAll<HTMLElement>("[data-shorts-slide]"),
+        ].find((element) => element.dataset.feedKey === itemKey);
+        const nextSlide = adjacentShortsSlide(current ?? null, 1);
+        if (nextSlide) goToSlide(nextSlide);
+      }, 500);
+    },
+    [cancelDislikeAdvance, goToSlide]
+  );
+
   const handleHideSuccess = useCallback(
     (itemKey: string) => {
       setTimeout(() => {
@@ -1039,8 +1119,11 @@ function ShortsPlayback({
                 isFullscreen={isFullscreen}
                 onRequestFullscreen={requestFullscreen}
                 onClearScreenChange={setClearScreen}
-                onLikeToggle={handleLikeToggle}
-                hasLiked={hasLiked}
+                onReactionChange={handleReactionChange}
+                getReactionState={getReactionState}
+                subscribeReactionState={subscribeReactionState}
+                onDislikeSuccess={handleDislikeSuccess}
+                onCancelDislikeAdvance={cancelDislikeAdvance}
                 registerKeyboardLikeHandler={registerKeyboardLikeHandler}
                 canHide={isAdmin}
                 onHideSuccess={handleHideSuccess}
@@ -1051,6 +1134,7 @@ function ShortsPlayback({
                 onUserPausedChange={setUserPausedForIndex}
                 isVideoPausedByUser={isVideoPausedByUser}
                 viewedIdsRef={viewedIdsRef}
+                telemetry={telemetry.slideCallbacks}
                 onRouteClick={handleRouteClick}
                 showHud={showHud}
                 onShareCopied={handleShareCopied}

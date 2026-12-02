@@ -3,8 +3,8 @@ import test from "node:test";
 
 import {
   applyVideoReactionTransition,
-  createVideoReactionVisitId,
   nextVideoReaction,
+  normalizeVideoReaction,
   type VideoReaction,
 } from "../src/lib/videoReaction.ts";
 
@@ -59,11 +59,10 @@ test("video reaction transitions update both aggregate counters", () => {
   );
 });
 
-test("each detail page instance can create a fresh valid visit id", () => {
-  const first = createVideoReactionVisitId();
-  const second = createVideoReactionVisitId();
-
-  assert.match(first, /^[A-Za-z0-9_-]{16,128}$/);
-  assert.match(second, /^[A-Za-z0-9_-]{16,128}$/);
-  assert.notEqual(first, second);
+test("normalizeVideoReaction falls back to none for missing values", () => {
+  assert.equal(normalizeVideoReaction("like"), "like");
+  assert.equal(normalizeVideoReaction("dislike"), "dislike");
+  assert.equal(normalizeVideoReaction("none"), "none");
+  assert.equal(normalizeVideoReaction(undefined), "none");
+  assert.equal(normalizeVideoReaction(null), "none");
 });

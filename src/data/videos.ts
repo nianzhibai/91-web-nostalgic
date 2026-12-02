@@ -1,5 +1,7 @@
+import { clearShortsFeedState, SHORTS_FEED_TABS } from "@91/client/shorts";
 import { client } from "../client";
-import type { VideoDetail, VideoItem } from "../types";
+import type { VideoDetail, VideoItem, VideoReaction } from "../types";
+import { subscribeSessionCleanup } from "../lib/sessionCleanup";
 import {
   fetchTags,
   invalidateTagsCache,
@@ -22,11 +24,18 @@ export const {
   listSharedSubtitles: fetchSharedVideoSubtitles,
   recordSharedView: recordSharedVideoView,
   recordView,
-  setLike: setVideoLike,
-  setReaction: setVideoVisitReaction,
   getShorts: fetchShortsNext,
+  reportShortsEvents,
   prewarmShorts
 } = client.videos;
+
+/**
+ * Sets the authenticated account's reaction (`none` | `like` | `dislike`).
+ * Wraps the SDK call with an empty deprecated `visitId` so callers stay clean.
+ */
+export function setVideoReaction(id: string, reaction: VideoReaction) {
+  return client.videos.setReaction(id, "", reaction);
+}
 
 // Library management used by the upload, detail and shorts pages.
 export const {
@@ -153,6 +162,14 @@ subscribeVideoDeletions((id) => {
   prefetchedVideoDetailsByID.delete(id);
   // Recommendation prefetches may contain this ID under any source video.
   prefetchedVideoRecommendationsByID.clear();
+});
+
+subscribeSessionCleanup(() => {
+  prefetchedVideoDetailsByID.clear();
+  prefetchedVideoRecommendationsByID.clear();
+  for (const tab of SHORTS_FEED_TABS) {
+    clearShortsFeedState(tab.key);
+  }
 });
 
 /**

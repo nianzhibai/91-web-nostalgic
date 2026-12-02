@@ -5,7 +5,7 @@ import {
   Flame,
   Home,
   Settings,
-  ThumbsUp,
+  Sparkles,
 } from "lucide-react";
 import brandIconUrl from "@/assets/brand-icon.png";
 import { SHORTS_FEED_TABS, type ShortsFeedMode } from "./shortsFeed";
@@ -42,7 +42,7 @@ export function ShortsDesktopSidebar({
         <div className="shorts-header__tabs" role="tablist" aria-label="短视频排序"
           aria-orientation={isDesktop ? "vertical" : "horizontal"}>
           {(isDesktop ? DESKTOP_FEED_TABS : SHORTS_FEED_TABS).map((tab, index, tabs) => {
-            const Icon = tab.key === "recommend" ? ThumbsUp : tab.key === "latest" ? Clock3 : Flame;
+            const Icon = tab.key === "recommend" ? Sparkles : tab.key === "latest" ? Clock3 : Flame;
             return (
               <button key={tab.key} id={`shorts-tab-${tab.key}`} type="button" role="tab"
                 className="shorts-header__tab" aria-selected={mode === tab.key}
