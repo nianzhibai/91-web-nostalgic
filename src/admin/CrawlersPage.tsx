@@ -99,9 +99,7 @@ export function CrawlersPage() {
       const resp = await api.runCrawler(crawler.id);
       if (!resp.accepted) {
         show(resp.message || "当前爬虫有正在进行的任务", "info");
-        return;
       }
-      show("已触发抓取任务", "success");
     } catch (e) {
       show(e instanceof Error ? e.message : "触发失败", "error");
     } finally {
@@ -125,9 +123,7 @@ export function CrawlersPage() {
       const resp = await api.uploadCrawlerVideos(crawler.id);
       if (!resp.accepted) {
         show(resp.message || "当前爬虫暂不满足上传条件", "info");
-        return;
       }
-      show("已触发当前爬虫的上传任务", "success");
     } catch (e) {
       show(e instanceof Error ? e.message : "触发上传失败", "error");
     } finally {

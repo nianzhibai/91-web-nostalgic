@@ -665,7 +665,9 @@ test("crawler management is a separate admin section", () => {
   assert.doesNotMatch(crawlerPageSource, /预览：开/);
   assert.doesNotMatch(crawlerPageSource, /预览：关/);
   assert.match(crawlerPageSource, /触发上传/);
-  assert.match(crawlerPageSource, /已触发当前爬虫的上传任务/);
+  assert.match(crawlerPageSource, /api\.uploadCrawlerVideos\(crawler\.id\)/);
+  assert.doesNotMatch(crawlerPageSource, /已触发抓取任务|已触发当前爬虫的上传任务/);
+  assert.doesNotMatch(drivesPageSource, /已触发扫描，可稍后刷新视频列表查看|已触发全部网盘扫描/);
   assert.match(crawlerPageSource, /暂停使用/);
   assert.match(crawlerPageSource, /恢复使用/);
   assert.doesNotMatch(crawlerPageSource, /<Download size=\{13\} \/>\s*\{running \? "触发中\.\.\." : "立即抓取"\}/);

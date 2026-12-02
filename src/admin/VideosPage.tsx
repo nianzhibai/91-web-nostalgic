@@ -569,7 +569,6 @@ function CurrentVideosTab({
     await api.regenPreview(v.id);
     trackRegeneratingPreview([v]);
     void videos.invalidate();
-    show("已触发预览视频重生", "success");
   }
 
   async function handleBatchDelete() {

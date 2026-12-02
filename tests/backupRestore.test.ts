@@ -79,7 +79,6 @@ test("backup creation uses credential-neutral backup wording", () => {
   );
   assert.match(page, /useAdminFloatingActionSpace<HTMLDivElement>\(\)/);
   assert.doesNotMatch(page, /<h2>备份列表<\/h2>/);
-  assert.match(page, /show\("备份任务已开始", "success"\)/);
   assert.match(page, /<span>当前没有备份包<\/span>/);
   assert.doesNotMatch(
     page,
@@ -320,7 +319,10 @@ test("backup dialogs report their own failures and the receive code copies in pl
     assert.notEqual(start, -1, dialog);
     assert.match(page.slice(start, start + 400), new RegExp(`error=\\{${error}\\}`), dialog);
   }
-  assert.doesNotMatch(page, /备份已删除|接收码已复制|复制失败，请手动复制|copyTextToClipboard/);
+  assert.doesNotMatch(
+    page,
+    /备份已删除|接收码已复制|复制失败，请手动复制|copyTextToClipboard|备份任务已开始|正在取消备份任务|服务器发送任务已创建|正在取消服务器发送任务|服务器发送任务已重新排队/
+  );
   assert.match(page, /<CopyButton[\s\S]*?text=\{receiveToken\?\.token \?\? ""\}/);
 });
 
