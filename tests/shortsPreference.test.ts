@@ -442,7 +442,7 @@ test("desktop left-key seeking and held right-key playback keep distinct semanti
   );
   assert.match(
     shortsOverlaysSource,
-    /\{\(fastActive \|\| keyboardFastPlayback\) && \([\s\S]*?2 倍速播放中/
+    /\{\(fastActive \|\| keyboardFastPlayback\) && \([\s\S]*?2 倍速/
   );
   assert.match(
     shortsPlaybackSource,

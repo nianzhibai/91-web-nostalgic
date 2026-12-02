@@ -773,7 +773,7 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: rgba(8, 9, 13, 0.72);
   color: #fff;
   font-size: var(--font-sm);
