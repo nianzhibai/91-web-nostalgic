@@ -1764,6 +1764,7 @@ body.admin-mobile-nav-open {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   font-size: var(--font-xs);
+  line-height: normal;
   font-weight: var(--weight-medium);
   background: var(--bg-active);
   color: var(--text-muted);

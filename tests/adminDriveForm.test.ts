@@ -1349,3 +1349,7 @@ test("drive generation parallelism offers a plain default and explains it in the
   assert.match(driveComponentsSource, /<Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">/);
   assert.doesNotMatch(driveComponentsSource, /LOCAL_GENERATION_KINDS/);
 });
+
+test("admin status pills use normal line-height for CJK vertical centering", () => {
+  assert.match(adminCss, /\.admin-status\s*\{[^}]*line-height:\s*normal;/s);
+});
