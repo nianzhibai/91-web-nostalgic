@@ -7,7 +7,7 @@ import type { ShortsItem, VideoReactionResult } from "../src/data/videos";
 import type { VideoReaction } from "../src/lib/videoReaction";
 import { createShortsReactionQueue } from "../src/shorts/shortsReactionQueue";
 import { ShortsSlide } from "../src/shorts/ShortsSlide";
-import type { ShortsSlideTelemetryCallbacks } from "../src/shorts/useShortsTelemetry";
+import type { ShortsSlideTelemetryCallbacks } from "../src/lib/useShortsTelemetry";
 
 const noopTelemetry: ShortsSlideTelemetryCallbacks = {
   markPresented: () => undefined,

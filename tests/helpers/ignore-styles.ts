@@ -1,11 +1,19 @@
 import { registerHooks } from "node:module";
 
-// Vite bundles component stylesheet imports. Under Node they are side-effect
-// imports with nothing to execute, so load them as empty modules.
+// Vite bundles component stylesheet and static image imports. Under Node they
+// have nothing to execute, so stub CSS as empty modules and PNGs as path URLs.
 registerHooks({
   load(url, context, nextLoad) {
-    if (new URL(url).pathname.endsWith(".css")) {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith(".css")) {
       return { format: "module", source: "", shortCircuit: true };
+    }
+    if (pathname.endsWith(".png")) {
+      return {
+        format: "module",
+        source: `export default ${JSON.stringify(pathname)};`,
+        shortCircuit: true,
+      };
     }
     return nextLoad(url, context);
   },

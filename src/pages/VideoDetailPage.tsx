@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -58,6 +59,7 @@ import {
 } from "@/lib/videoDeletions";
 import { scrollPageTo, usePageScrollRoot } from "@/lib/pageScroll";
 import { subscribeSessionCleanup } from "@/lib/sessionCleanup";
+import { useShortsTelemetry } from "@/lib/useShortsTelemetry";
 import type {
   TagItem,
   VideoCollectionSummary,
@@ -220,6 +222,15 @@ function VideoDetailContent({ id }: { id?: string }) {
   const reactionSnapshotRef = useRef<
     (VideoReactionResult & { videoId: string }) | null
   >(null);
+  const telemetry = useShortsTelemetry({ source: "detail" });
+
+  useLayoutEffect(() => {
+    if (!detail) return;
+    telemetry.activate(
+      detail.id,
+      detail.durationSeconds > 0 ? detail.durationSeconds : undefined
+    );
+  }, [detail?.id, detail?.durationSeconds, telemetry.activate]);
 
   useDocumentScrollLock(deleteOpen && isAdmin);
   useNativeBackHandler(deleteOpen && isAdmin, handleCloseDelete);
@@ -671,6 +682,7 @@ function VideoDetailContent({ id }: { id?: string }) {
                     loadSubtitles={loadSubtitles}
                     title={detail.title}
                     onFirstPlay={handleFirstPlay}
+                    telemetry={telemetry.slideCallbacks}
                   />
                 </div>
               </div>

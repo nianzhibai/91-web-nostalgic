@@ -1,4 +1,4 @@
-import { clearShortsFeedState, SHORTS_FEED_TABS } from "@91/client/shorts";
+import { ALL_SHORTS_FEED_MODES, clearShortsFeedState } from "../shorts/shortsFeed";
 import { client } from "../client";
 import type { VideoDetail, VideoItem, VideoReaction } from "../types";
 import { subscribeSessionCleanup } from "../lib/sessionCleanup";
@@ -167,8 +167,8 @@ subscribeVideoDeletions((id) => {
 subscribeSessionCleanup(() => {
   prefetchedVideoDetailsByID.clear();
   prefetchedVideoRecommendationsByID.clear();
-  for (const tab of SHORTS_FEED_TABS) {
-    clearShortsFeedState(tab.key);
+  for (const mode of ALL_SHORTS_FEED_MODES) {
+    clearShortsFeedState(mode);
   }
 });
 

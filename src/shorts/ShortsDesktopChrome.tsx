@@ -2,18 +2,29 @@ import { type MouseEvent } from "react";
 import { Link } from "react-router";
 import {
   Clock3,
-  Flame,
+  Heart,
   Home,
   Settings,
+  Shuffle,
   Sparkles,
 } from "lucide-react";
 import brandIconUrl from "@/assets/brand-icon.png";
-import { SHORTS_FEED_TABS, type ShortsFeedMode } from "./shortsFeed";
+import { SHORTS_UI_FEED_TABS, type ShortsFeedMode } from "./shortsFeed";
 
-const DESKTOP_FEED_TABS = [
-  ...SHORTS_FEED_TABS.filter((tab) => tab.key === "recommend"),
-  ...SHORTS_FEED_TABS.filter((tab) => tab.key !== "recommend"),
-];
+const DESKTOP_FEED_TABS = [...SHORTS_UI_FEED_TABS].reverse();
+
+function tabIconFor(mode: (typeof SHORTS_UI_FEED_TABS)[number]["key"]) {
+  switch (mode) {
+    case "recommend":
+      return Sparkles;
+    case "random":
+      return Shuffle;
+    case "latest":
+      return Clock3;
+    case "liked":
+      return Heart;
+  }
+}
 
 type NavigationProps = {
   isAdmin: boolean;
@@ -32,6 +43,8 @@ export function ShortsDesktopSidebar({
   onHomeClick,
   onRouteClick,
 }: NavigationProps) {
+  const visibleTabs = isDesktop ? DESKTOP_FEED_TABS : SHORTS_UI_FEED_TABS;
+  const hasSelectedTab = visibleTabs.some((tab) => tab.key === mode);
   return (
     <aside className="shorts-desktop-sidebar" aria-label="网站导航">
       <div className="shorts-desktop-brand">
@@ -41,12 +54,13 @@ export function ShortsDesktopSidebar({
       <nav className="shorts-desktop-nav" aria-label="浏览视频">
         <div className="shorts-header__tabs" role="tablist" aria-label="短视频排序"
           aria-orientation={isDesktop ? "vertical" : "horizontal"}>
-          {(isDesktop ? DESKTOP_FEED_TABS : SHORTS_FEED_TABS).map((tab, index, tabs) => {
-            const Icon = tab.key === "recommend" ? Sparkles : tab.key === "latest" ? Clock3 : Flame;
+          {visibleTabs.map((tab, index, tabs) => {
+            const Icon = tabIconFor(tab.key);
             return (
               <button key={tab.key} id={`shorts-tab-${tab.key}`} type="button" role="tab"
                 className="shorts-header__tab" aria-selected={mode === tab.key}
-                aria-controls="shorts-feed" tabIndex={mode === tab.key ? 0 : -1}
+                aria-controls="shorts-feed"
+                tabIndex={mode === tab.key || (!hasSelectedTab && index === 0) ? 0 : -1}
                 onClick={(event) => onModeChange(tab.key, event.detail === 0)}
                 onKeyDown={(event) => {
                   let nextIndex: number;

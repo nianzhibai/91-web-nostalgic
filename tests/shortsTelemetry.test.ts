@@ -4,7 +4,7 @@ import { StrictMode, createElement } from "react";
 import { act, render } from "./helpers/dom";
 import type { ShortsItem, ShortsWatchEventInput } from "../src/data/videos";
 import { useShortsSlidePlayback } from "../src/shorts/useShortsSlidePlayback";
-import { useShortsTelemetry } from "../src/shorts/useShortsTelemetry";
+import { useShortsTelemetry } from "../src/lib/useShortsTelemetry";
 
 test("useShortsTelemetry survives StrictMode, tracks visibility/pagehide/bfcache, and posts to /api/shorts/events", async (t) => {
   const sentRequests: Array<{ path: string; method?: string; keepalive?: boolean; body: unknown }> = [];
@@ -305,4 +305,121 @@ test("useShortsSlidePlayback prevents stalled skips, ignores manual seek loops, 
       { videoId: "ios-1", kind: "complete", loopCount: 1 },
     ]
   );
+});
+
+test("useShortsTelemetry forwards source=detail and stays silent when a detail video is never played", async (t) => {
+  const sentRequests: Array<{ path: string; keepalive?: boolean; body: unknown }> = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    sentRequests.push({
+      path: String(input),
+      keepalive: init?.keepalive,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    return Response.json({ accepted: 1 });
+  });
+
+  let api!: ReturnType<typeof useShortsTelemetry>;
+  function Probe() {
+    api = useShortsTelemetry({ source: "detail" });
+    return null;
+  }
+
+  let view!: ReturnType<typeof render>;
+  await act(async () => {
+    view = render(createElement(Probe));
+  });
+
+  // Activated on detail page load, never played -> unmount must not emit a skip event.
+  api.activate("detail-unplayed", 60);
+  await act(async () => view.unmount());
+  assert.equal(sentRequests.length, 0);
+
+  // Activated and played -> unmount flushes a keepalive source="detail" event.
+  await act(async () => {
+    view = render(createElement(Probe));
+  });
+  api.activate("detail-played", 20);
+  api.slideCallbacks.markPresented();
+  api.slideCallbacks.onTimeUpdate(0.5, 20, true);
+  api.slideCallbacks.onTimeUpdate(2.5, 20, true);
+  api.slideCallbacks.onTimeUpdate(4.5, 20, true);
+  api.slideCallbacks.onTimeUpdate(6.5, 20, true);
+  await act(async () => view.unmount());
+
+  assert.equal(sentRequests.length, 1);
+  assert.equal(sentRequests[0].path, "/api/shorts/events");
+  assert.equal(sentRequests[0].keepalive, true);
+  assert.deepEqual(sentRequests[0].body, {
+    events: [
+      {
+        videoId: "detail-played",
+        source: "detail",
+        kind: "partial",
+        watchMs: 6000,
+        durationMs: 20000,
+      },
+    ],
+  });
+});
+
+test("useShortsTelemetry flush awaits in-flight uploads, swallows transport errors, and respects abort", async (t) => {
+  let resolveUpload!: () => void;
+  let callCount = 0;
+
+  let api!: ReturnType<typeof useShortsTelemetry>;
+  function Probe() {
+    api = useShortsTelemetry({
+      send: () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return new Promise<void>((resolve) => {
+            resolveUpload = resolve;
+          });
+        }
+        return Promise.reject(new Error("network down"));
+      },
+    });
+    return null;
+  }
+
+  let view!: ReturnType<typeof render>;
+  t.after(async () => {
+    await act(async () => view?.unmount());
+  });
+  await act(async () => {
+    view = render(createElement(Probe));
+  });
+
+  // 1) flush() resolves only after the in-flight send settles.
+  api.activate("v-1", 10);
+  api.slideCallbacks.markPresented();
+  api.activate("v-2", 10);
+  let settled = false;
+  const pending = api.flush({ keepalive: false }).then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  resolveUpload();
+  await pending;
+  assert.equal(settled, true);
+
+  // 2) Failed transport settles cleanly without rejecting callers.
+  api.slideCallbacks.markPresented();
+  await assert.doesNotReject(() => api.flush({ keepalive: false, finalizeCurrent: true }));
+
+  // 3) AbortSignal stops waiting immediately even if a send is still pending.
+  callCount = 0;
+  api.activate("v-3", 10);
+  api.slideCallbacks.markPresented();
+  const controller = new AbortController();
+  const abortedWait = api.flush({
+    keepalive: false,
+    finalizeCurrent: true,
+    signal: controller.signal,
+    maxWaitMs: 10_000,
+  });
+  controller.abort();
+  await abortedWait;
+  resolveUpload();
 });

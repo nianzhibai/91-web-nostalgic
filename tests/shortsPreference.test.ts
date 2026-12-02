@@ -617,7 +617,11 @@ test("shorts empty library reuses the homepage empty visual", () => {
   assert.match(shortsPageOnlySource, /import \{ AdminEmptyVisual \} from "@\/admin\/AdminEmptyVisual";/);
   assert.match(
     shortsPageOnlySource,
-    /\{empty && items\.length === 0 && \([\s\S]*?<AdminEmptyVisual[\s\S]*?variant="empty"[\s\S]*?text=\{mode === "hot" \? "暂无最热视频" : "当前库中没有视频"\}[\s\S]*?className="shorts-empty__visual"/
+    /function shortsEmptyText\(mode: ShortsFeedMode\): string \{[\s\S]*?case "liked":\s*return "还没有喜欢的视频";[\s\S]*?case "hot":\s*return "暂无最热视频";[\s\S]*?default:\s*return "当前库中没有视频";/
+  );
+  assert.match(
+    shortsPageOnlySource,
+    /\{empty && items\.length === 0 && \([\s\S]*?<AdminEmptyVisual[\s\S]*?variant="empty"[\s\S]*?text=\{shortsEmptyText\(mode\)\}[\s\S]*?className="shorts-empty__visual"/
   );
   assert.match(
     shortsPageOnlySource,

@@ -22,7 +22,7 @@ import type { ShortsKeyboardSeekPreview } from "./useShortsKeyboard";
 import { useShortsPlaybackPreferences } from "./useShortsPlaybackPreferences";
 import { useShortsSlideGestures } from "./useShortsSlideGestures";
 import { useShortsSlidePlayback } from "./useShortsSlidePlayback";
-import type { ShortsSlideTelemetryCallbacks } from "./useShortsTelemetry";
+import type { ShortsSlideTelemetryCallbacks } from "@/lib/useShortsTelemetry";
 import { useShortsViewTracker } from "./useShortsViewTracker";
 
 export type ShortsSlideProps = {

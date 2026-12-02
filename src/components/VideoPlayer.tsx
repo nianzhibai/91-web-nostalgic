@@ -59,6 +59,7 @@ import {
   type VideoMediaSessionHandle,
 } from "@/lib/mediaSession";
 import { bindPlaybackWakeLock } from "@/lib/wakeLock";
+import type { PlaybackTelemetryCallbacks } from "@/lib/useShortsTelemetry";
 import type { VideoSubtitle } from "@/types";
 import "@/styles/video-player.css";
 
@@ -79,6 +80,11 @@ type Props = {
    * 后续暂停-继续不会重复触发。换 src 时会重置（详情页切换视频用）。
    */
   onFirstPlay?: () => void;
+  /**
+   * 仅由已登录详情页传入，用于按真实播放时长上报 `source: "detail"` 遥测；
+   * 公开分享页不传。
+   */
+  telemetry?: PlaybackTelemetryCallbacks;
 };
 
 type PlayerError = {
@@ -220,6 +226,7 @@ export function VideoPlayer({
   loadSubtitles,
   title,
   onFirstPlay,
+  telemetry,
 }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const artRef = useRef<Artplayer | null>(null);
@@ -228,6 +235,7 @@ export function VideoPlayer({
   const pendingPreviewRatioRef = useRef<number | null>(null);
   const previewSrcRef = useRef(previewSrc);
   const onFirstPlayRef = useRef<Props["onFirstPlay"]>(onFirstPlay);
+  const telemetryRef = useRef<Props["telemetry"]>(telemetry);
   const loadSubtitlesRef = useRef<Props["loadSubtitles"]>(loadSubtitles);
   const playedRef = useRef(false);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -243,6 +251,10 @@ export function VideoPlayer({
   useEffect(() => {
     onFirstPlayRef.current = onFirstPlay;
   }, [onFirstPlay]);
+
+  useEffect(() => {
+    telemetryRef.current = telemetry;
+  }, [telemetry]);
 
   useEffect(() => {
     loadSubtitlesRef.current = loadSubtitles;
@@ -277,6 +289,7 @@ export function VideoPlayer({
       mediaSessionRef,
       playedRef,
       onFirstPlayRef,
+      telemetryRef,
       onError: setPlayerError,
       onSourceChange: setSourceState,
       onPreviewHover: handlePreviewHover,
@@ -426,6 +439,7 @@ function mountArtPlayer({
   mediaSessionRef,
   playedRef,
   onFirstPlayRef,
+  telemetryRef,
   onError,
   onSourceChange,
   onPreviewHover,
@@ -442,6 +456,7 @@ function mountArtPlayer({
   mediaSessionRef: MutableRefObject<VideoMediaSessionHandle | null>;
   playedRef: MutableRefObject<boolean>;
   onFirstPlayRef: MutableRefObject<Props["onFirstPlay"]>;
+  telemetryRef: MutableRefObject<Props["telemetry"]>;
   onError: (error: PlayerError | null) => void;
   onSourceChange: (state: PlaybackState) => void;
   onPreviewHover: (hover: PreviewHover | null) => void;
@@ -469,6 +484,7 @@ function mountArtPlayer({
   const enableWebFullscreen = shouldEnableWebFullscreen(enableOrientationControl);
   let disposed = false;
   let playbackErrorActive = false;
+  let hasPresentedPlayback = false;
   let diagnosticController: AbortController | null = null;
   let diagnosticPromise: Promise<string | null> | null = null;
   let diagnosticMessage: string | null = null;
@@ -601,8 +617,24 @@ function mountArtPlayer({
     reportError(null);
   }
 
+  function reportTelemetryTime(currentTimeSec: number) {
+    const callbacks = telemetryRef.current;
+    if (!callbacks) return;
+    const knownDuration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : undefined;
+    callbacks.onTimeUpdate(currentTimeSec, knownDuration, true);
+  }
+
+  function handleTelemetryPause() {
+    telemetryRef.current?.onPause();
+  }
+
   function handleLoadStart() {
     playbackErrorActive = false;
+    hasPresentedPlayback = false;
+    handleTelemetryPause();
     reportError(null);
   }
 
@@ -612,7 +644,34 @@ function mountArtPlayer({
     reportError(null);
   }
 
+  function handlePlaying() {
+    handleReady();
+    hasPresentedPlayback = true;
+    const callbacks = telemetryRef.current;
+    if (!callbacks) return;
+    callbacks.markPresented();
+    if (!video.paused && !video.ended && !video.seeking && !document.hidden) {
+      reportTelemetryTime(video.currentTime);
+    }
+  }
+
+  function handleTimeUpdate() {
+    if (!telemetryRef.current) return;
+    if (
+      video.paused ||
+      video.ended ||
+      video.seeking ||
+      document.hidden ||
+      video.readyState < 2
+    ) {
+      return;
+    }
+    hasPresentedPlayback = true;
+    reportTelemetryTime(video.currentTime);
+  }
+
   function handleVideoError() {
+    handleTelemetryPause();
     // An attached source controller owns recovery and reports its own failures.
     if (playbackSourceState(video)) return;
     playbackErrorActive = true;
@@ -636,6 +695,7 @@ function mountArtPlayer({
   }
 
   function handleSourceError() {
+    handleTelemetryPause();
     const failure = playbackSourceState(video)?.error;
     if (!failure) return;
     const unsupportedOriginal = failure.reason === "unsupported" && failure.sourceID === "original";
@@ -678,6 +738,26 @@ function mountArtPlayer({
 
   function resetFastRate() {
     setPlayerFastRateHint(art, false);
+  }
+
+  function handlePause() {
+    resetFastRate();
+    handleTelemetryPause();
+  }
+
+  function handleEnded() {
+    resetFastRate();
+    const callbacks = telemetryRef.current;
+    if (!callbacks) return;
+    if (
+      hasPresentedPlayback &&
+      !document.hidden &&
+      Number.isFinite(video.duration) &&
+      video.duration > 0
+    ) {
+      callbacks.onTimeUpdate(video.duration, video.duration, true);
+    }
+    callbacks.onPause();
   }
 
   const handleFastChange = (active: boolean) => {
@@ -725,11 +805,14 @@ function mountArtPlayer({
   video.addEventListener(PLAYBACK_SOURCE_CHANGE, handleSourceChange);
   art.on("video:loadeddata", handleReady);
   art.on("video:canplay", handleReady);
-  art.on("video:playing", handleReady);
+  art.on("video:playing", handlePlaying);
+  art.on("video:timeupdate", handleTimeUpdate);
+  art.on("video:waiting", handleTelemetryPause);
+  art.on("video:seeking", handleTelemetryPause);
   art.on("video:error", handleVideoError);
   art.on("video:play", handlePlay);
-  art.on("video:pause", resetFastRate);
-  art.on("video:ended", resetFastRate);
+  art.on("video:pause", handlePause);
+  art.on("video:ended", handleEnded);
   // 所有基于媒体生命周期的监听都挂好后再设置真实地址，避免本地缓存
   // 极快返回 metadata 时错过方向识别或错误恢复事件。
   if (useTypedMp4Source && !playbackUrl) {
@@ -743,6 +826,7 @@ function mountArtPlayer({
 
   return () => {
     disposed = true;
+    handleTelemetryPause();
     video.removeEventListener(PLAYBACK_SOURCE_ERROR, handleSourceError);
     video.removeEventListener(PLAYBACK_SOURCE_CHANGE, handleSourceChange);
     disposeVideoSource(video);
@@ -771,11 +855,14 @@ function mountArtPlayer({
     art.off("video:loadstart", handleLoadStart);
     art.off("video:loadeddata", handleReady);
     art.off("video:canplay", handleReady);
-    art.off("video:playing", handleReady);
+    art.off("video:playing", handlePlaying);
+    art.off("video:timeupdate", handleTimeUpdate);
+    art.off("video:waiting", handleTelemetryPause);
+    art.off("video:seeking", handleTelemetryPause);
     art.off("video:error", handleVideoError);
     art.off("video:play", handlePlay);
-    art.off("video:pause", resetFastRate);
-    art.off("video:ended", resetFastRate);
+    art.off("video:pause", handlePause);
+    art.off("video:ended", handleEnded);
     art.destroy(true);
     if (artRef.current === art) {
       artRef.current = null;

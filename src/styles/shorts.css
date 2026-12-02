@@ -241,6 +241,18 @@ body.shorts-document-scroll::before {
   }
 }
 
+/* 极窄手机屏（320px-360px）压缩 4 个 Tab 宽度与间距，避免贴近两侧返回/静音热区。 */
+@media (max-width: 360px) {
+  .shorts-header__tabs {
+    gap: 2px;
+  }
+
+  .shorts-header__tab {
+    flex: 0 0 40px;
+    font-size: 15px;
+  }
+}
+
 /* ---------- feed 列表 ---------- */
 .shorts-feed {
   flex: 1;

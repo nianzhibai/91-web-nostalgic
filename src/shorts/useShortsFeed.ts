@@ -11,6 +11,7 @@ import {
   planShortsPrefetch,
   requestShortsBatch,
   saveShortsFeedState,
+  SHORTS_SEEN_CYCLE_MODES,
   type QueuedShortsItem,
   type ShortsFeedMode,
   type ShortsFeedState,
@@ -18,12 +19,25 @@ import {
 
 const SHORTS_FEED_SAVE_DELAY_MS = 500;
 
+export type ShortsAfterVideoContext = {
+  mode: ShortsFeedMode;
+  isNewRound: boolean;
+  signal: AbortSignal;
+};
+
 export type UseShortsFeedOptions = {
   /**
-   * Called before a `recommend` batch request to flush pending watch telemetry
-   * and return the optional `after` continuation anchor.
+   * Called before a `recommend` fetch or a new `random` round (`feedToken === ""`)
+   * to flush pending watch telemetry and return the optional `after` anchor.
    */
-  prepareAfterVideoId?: () => string | undefined;
+  prepareAfterVideoId?: (
+    context: ShortsAfterVideoContext
+  ) => string | undefined | Promise<string | undefined>;
+  /**
+   * Called once the user enters a batch whose snapshot started a new seen cycle
+   * (`cycleReset: true`).
+   */
+  onCycleReset?: (mode: ShortsFeedMode) => void;
 };
 
 /**
@@ -69,6 +83,9 @@ export function useShortsFeed(
   onQueueResetRef.current = onQueueReset;
   const prepareAfterVideoIdRef = useRef(options.prepareAfterVideoId);
   prepareAfterVideoIdRef.current = options.prepareAfterVideoId;
+  const onCycleResetRef = useRef(options.onCycleReset);
+  onCycleResetRef.current = options.onCycleReset;
+  const pendingCycleResetTokenRef = useRef<string | null>(null);
 
   const cancelPendingPersistedFeed = useCallback(() => {
     if (persistedFeedWriteTimerRef.current !== null) {
@@ -133,18 +150,34 @@ export function useShortsFeed(
     setLoading(true);
     setLoadError(false);
     try {
-      const after =
-        mode === "recommend"
-          ? prepareAfterVideoIdRef.current?.()?.trim() || undefined
-          : undefined;
+      let sawCycleReset = false;
       const outcome = await requestShortsBatch({
         feed: requestFeedRef.current,
         count: hasLoadedBatchRef.current ? BATCH_SIZE : INITIAL_BATCH_SIZE,
-        fetchNext: (token, cursor, count) =>
-          fetchShortsNext(token, cursor, count, mode, {
+        fetchNext: async (token, cursor, count) => {
+          const isNewRound = !token;
+          let after: string | undefined;
+          if (
+            (mode === "recommend" || (mode === "random" && isNewRound)) &&
+            prepareAfterVideoIdRef.current
+          ) {
+            const prepared = await prepareAfterVideoIdRef.current({
+              mode,
+              isNewRound,
+              signal: controller.signal,
+            });
+            if (controller.signal.aborted || generation !== requestGenerationRef.current) {
+              throw new DOMException("Aborted", "AbortError");
+            }
+            after = prepared?.trim() || undefined;
+          }
+          const response = await fetchShortsNext(token, cursor, count, mode, {
             signal: controller.signal,
             after,
-          }),
+          });
+          if (response.cycleReset) sawCycleReset = true;
+          return response;
+        },
         isFeedExpiredError: (error) => error instanceof ShortsFeedExpiredError,
         commitFeed: (feed, event) => {
           if (generation !== requestGenerationRef.current) return;
@@ -158,6 +191,16 @@ export function useShortsFeed(
       if (generation !== requestGenerationRef.current) return;
       hasLoadedBatchRef.current = true;
 
+      if (sawCycleReset) {
+        // 后端重置本轮已看时会同时作废该账号另一 seen-cycle 模式的快照，
+        // 提前清理其本地书签，避免切 Tab 时多撞一次 410。
+        for (const seenMode of SHORTS_SEEN_CYCLE_MODES) {
+          if (seenMode !== mode) {
+            clearShortsFeedState(seenMode);
+          }
+        }
+      }
+
       if (outcome.kind === "empty") {
         setEmpty(true);
         // 当前栏目在旧队列播放期间可能已无可用视频。丢弃旧队列并停止换轮，
@@ -166,11 +209,16 @@ export function useShortsFeed(
         setItems([]);
         persistedFeedHighPositionRef.current = -1;
         queueStartOffsetRef.current = 0;
+        pendingCycleResetTokenRef.current = null;
         setRoundComplete(false);
         requestFeedRef.current = EMPTY_SHORTS_FEED;
         cancelPendingPersistedFeed();
         clearShortsFeedState(mode);
         return;
+      }
+
+      if (sawCycleReset) {
+        pendingCycleResetTokenRef.current = outcome.response.feedToken || null;
       }
 
       setEmpty(false);
@@ -210,6 +258,7 @@ export function useShortsFeed(
     requestFeedRef.current = loadShortsFeedState(mode);
     persistedFeedHighPositionRef.current = -1;
     queueStartOffsetRef.current = 0;
+    pendingCycleResetTokenRef.current = null;
     modeRef.current = mode;
     onQueueResetRef.current();
     setItems([]);
@@ -237,6 +286,14 @@ export function useShortsFeed(
     if (empty || queueMode !== mode) return;
     const active = items[activeIndex];
     if (!active) return;
+
+    if (
+      pendingCycleResetTokenRef.current !== null &&
+      active.feedToken === pendingCycleResetTokenRef.current
+    ) {
+      pendingCycleResetTokenRef.current = null;
+      onCycleResetRef.current?.(mode);
+    }
 
     const activeQueuePosition = queueStartOffset + activeIndex;
     if (activeQueuePosition > persistedFeedHighPositionRef.current) {

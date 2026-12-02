@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ALL_SHORTS_FEED_MODES,
   BATCH_SIZE,
   EMPTY_SHORTS_FEED,
   INITIAL_BATCH_SIZE,
   MAX_SHORTS_QUEUE_ITEMS,
   SHORTS_QUEUE_KEEP_BEHIND,
   SHORTS_FEED_STORAGE_KEY,
+  SHORTS_UI_FEED_TABS,
   clearShortsFeedState,
   getShortsQueueTrimCount,
+  isShortsSeenCycleMode,
+  isVisibleShortsFeedTab,
   loadShortsFeedState,
   mergeShortsQueue,
   planShortsPrefetch,
@@ -78,25 +82,44 @@ test("shorts feed exposes a small initial batch and larger continuation batch", 
 test("shorts mode defaults to recommendation and preserves other URL settings", () => {
   assert.equal(readShortsFeedMode(new URLSearchParams()), "recommend");
   assert.equal(readShortsFeedMode(new URLSearchParams("feed=unknown")), "recommend");
-  for (const mode of ["latest", "hot", "recommend"] as const) {
+  for (const mode of ALL_SHORTS_FEED_MODES) {
     const params = withShortsFeedMode(new URLSearchParams("debug=1&feed=latest"), mode);
     assert.equal(readShortsFeedMode(params), mode);
     assert.equal(params.get("debug"), "1");
     assert.equal(params.get("feed"), mode === "recommend" ? null : mode);
   }
+  assert.deepEqual(
+    SHORTS_UI_FEED_TABS.map((tab) => [tab.key, tab.label]),
+    [
+      ["liked", "喜欢"],
+      ["latest", "最新"],
+      ["random", "随机"],
+      ["recommend", "推荐"],
+    ]
+  );
+  assert.equal(isShortsSeenCycleMode("recommend"), true);
+  assert.equal(isShortsSeenCycleMode("random"), true);
+  assert.equal(isShortsSeenCycleMode("liked"), false);
+  assert.equal(isShortsSeenCycleMode("latest"), false);
+  assert.equal(isShortsSeenCycleMode("hot"), false);
+  assert.equal(isVisibleShortsFeedTab("liked"), true);
+  assert.equal(isVisibleShortsFeedTab("random"), true);
+  assert.equal(isVisibleShortsFeedTab("hot"), false);
 });
 
 test("each shorts mode resumes and clears only its own bookmark", () => {
   withMemoryLocalStorage(() => {
-    for (const mode of ["latest", "hot", "recommend"] as const) {
+    for (const mode of ALL_SHORTS_FEED_MODES) {
       saveShortsFeedState({ feedToken: `${mode}-token`, cursor: 7 }, mode);
     }
-    for (const mode of ["latest", "hot", "recommend"] as const) {
+    for (const mode of ALL_SHORTS_FEED_MODES) {
       assert.deepEqual(loadShortsFeedState(mode), { feedToken: `${mode}-token`, cursor: 7 });
     }
     clearShortsFeedState("hot");
     assert.deepEqual(loadShortsFeedState("hot"), EMPTY_SHORTS_FEED);
     assert.equal(loadShortsFeedState("latest").feedToken, "latest-token");
+    assert.equal(loadShortsFeedState("random").feedToken, "random-token");
+    assert.equal(loadShortsFeedState("liked").feedToken, "liked-token");
     assert.equal(loadShortsFeedState().feedToken, "recommend-token");
   });
 });

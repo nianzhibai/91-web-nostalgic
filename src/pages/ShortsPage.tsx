@@ -49,6 +49,8 @@ import {
 import { useShortsFeed } from "@/shorts/useShortsFeed";
 import {
   getShortsQueueTrimCount,
+  isShortsSeenCycleMode,
+  isVisibleShortsFeedTab,
   readShortsFeedMode,
   shortsQueueItemKey,
   withShortsFeedMode,
@@ -66,7 +68,7 @@ import {
   recordShortsAnchorWatchEvent,
   resetShortsRecommendationAnchor,
 } from "@/shorts/shortsRecommendationAnchor";
-import { useShortsTelemetry } from "@/shorts/useShortsTelemetry";
+import { useShortsTelemetry } from "@/lib/useShortsTelemetry";
 import { useShortsKeyboard } from "@/shorts/useShortsKeyboard";
 import { useShortsDesktopLayout } from "@/shorts/useShortsDesktopLayout";
 import { useShortsAudio } from "@/shorts/useShortsAudio";
@@ -100,6 +102,17 @@ import "@/styles/shorts-desktop.css";
 // 半径留足 3 屏，确保媒体池中相邻及回看插槽不会因离开视口过早卸载。
 const SLIDE_CONTENT_WINDOW_RADIUS = 3;
 const ROLLING_PREWARM_LOOKAHEAD = 2;
+
+function shortsEmptyText(mode: ShortsFeedMode): string {
+  switch (mode) {
+    case "liked":
+      return "还没有喜欢的视频";
+    case "hot":
+      return "暂无最热视频";
+    default:
+      return "当前库中没有视频";
+  }
+}
 
 export default function ShortsPage() {
   const { ready, ...navigation } = useShortsNavigation();
@@ -215,6 +228,7 @@ function ShortsPlayback({
   const loopDebugProbeRef = useRef<ShortsLoopDebugProbe | null>(null);
 
   const activeIndexRef = useRef(0);
+  const activeVideoIdRef = useRef("");
   const browseDirectionRef = useRef<-1 | 1>(1);
   const userPausedIndexRef = useRef<number | null>(null);
   const queueTrimInProgressRef = useRef(false);
@@ -329,6 +343,7 @@ function ShortsPlayback({
     playerPoolRef.current?.resetForQueueClear();
     slotRefCallbacks.current.clear();
     activeIndexRef.current = 0;
+    activeVideoIdRef.current = "";
     browseDirectionRef.current = 1;
     userPausedIndexRef.current = null;
     viewportResizeAnchorIndexRef.current = null;
@@ -349,11 +364,22 @@ function ShortsPlayback({
     handleQueueReset,
     mode,
     {
-      prepareAfterVideoId: () => {
-        // Flush finalized watch events synchronously before reading the latest
-        // positive anchor so the next recommendation batch reflects recent watches.
-        telemetry.flush({ keepalive: false });
-        return readShortsAnchorVideoId(anchorStateRef.current);
+      prepareAfterVideoId: async ({ mode: requestMode, isNewRound, signal }) => {
+        // Flush finalized watch events and wait briefly for persistence so
+        // the next snapshot/ranking reflects recently watched videos without racing.
+        await telemetry.flush({ keepalive: false, maxWaitMs: 1000, signal });
+        if (isNewRound) {
+          const currentId = activeVideoIdRef.current;
+          if (currentId && !anchorStateRef.current.dislikedIds.has(currentId)) {
+            return currentId;
+          }
+        }
+        return requestMode === "recommend"
+          ? readShortsAnchorVideoId(anchorStateRef.current)
+          : undefined;
+      },
+      onCycleReset: () => {
+        showHud("本轮已看完");
       },
     }
   );
@@ -362,6 +388,7 @@ function ShortsPlayback({
   const activeItemKeyRef = useRef(activeItemKey);
   activeItemKeyRef.current = activeItemKey;
   const activeVideoId = items[activeIndex]?.id ?? "";
+  activeVideoIdRef.current = activeVideoId;
   const activeDurationSeconds = items[activeIndex]?.durationSeconds;
 
   useLayoutEffect(() => {
@@ -880,7 +907,7 @@ function ShortsPlayback({
   const handleDislikeSuccess = useCallback(
     (itemKey: string) => {
       cancelDislikeAdvance();
-      if (modeRef.current !== "recommend") return;
+      if (!isShortsSeenCycleMode(modeRef.current)) return;
       dislikeAdvanceTimerRef.current = window.setTimeout(() => {
         dislikeAdvanceTimerRef.current = null;
         if (activeItemKeyRef.current !== itemKey) return;
@@ -1032,7 +1059,8 @@ function ShortsPlayback({
         className={`shorts-feed${usePagerGestures ? " is-pager-driven" : ""}`}
         id="shorts-feed"
         role="tabpanel"
-        aria-labelledby={`shorts-tab-${mode}`}
+        aria-labelledby={isVisibleShortsFeedTab(mode) ? `shorts-tab-${mode}` : undefined}
+        aria-label={isVisibleShortsFeedTab(mode) ? undefined : "短视频列表"}
         ref={containerRef}
       >
         <div className="shorts-feed__track" ref={trackRef}>
@@ -1064,7 +1092,7 @@ function ShortsPlayback({
             <div className="shorts-empty">
               <AdminEmptyVisual
                 variant="empty"
-                text={mode === "hot" ? "暂无最热视频" : "当前库中没有视频"}
+                text={shortsEmptyText(mode)}
                 className="shorts-empty__visual"
               />
             </div>

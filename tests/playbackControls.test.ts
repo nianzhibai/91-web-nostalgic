@@ -7,6 +7,8 @@ import Artplayer from "artplayer";
 import { VideoPlayer } from "../src/components/VideoPlayer";
 import { playbackSourceState, retryVideoSource, selectPlaybackMode } from "../src/lib/videoSource";
 import { TripleScreenRenderer } from "../src/lib/tripleScreen";
+import { createShortsTelemetry } from "@91/client/shorts";
+import type { ShortsWatchEventInput } from "../src/data/videos";
 
 for (const name of ["Element", "HTMLMediaElement", "HTMLCanvasElement", "Image"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: window[name] });
@@ -1062,4 +1064,82 @@ test("rendition labels from the server are escaped in the quality tooltip", asyn
   await settle();
   assert.equal(art.template.$setting.querySelector("img"), null);
   assert.match(art.setting.find("playback-rendition")!.tooltip!, /&lt;img/);
+});
+
+test("VideoPlayer forwards real playback to detail telemetry without reporting unplayed loads or manual seek loops", async () => {
+  const sent: ShortsWatchEventInput[] = [];
+  const collector = createShortsTelemetry({
+    source: "detail",
+    send: (events) => {
+      sent.push(...events);
+    },
+  });
+  const callbacks = {
+    markPresented: () => collector.markPresented(),
+    onTimeUpdate: (time: number, duration?: number, playing?: boolean) =>
+      collector.onTimeUpdate(time, duration, playing),
+    onPause: () => collector.onPause(),
+  };
+
+  // 1) Loaded but never played -> flushing must not emit a false skip.
+  collector.activate("detail-idle", 10);
+  const idleView = render(
+    createElement(VideoPlayer, {
+      src: "/sample.mp4",
+      poster: "",
+      title: "Idle",
+      telemetry: callbacks,
+    })
+  );
+  const idleArt = Artplayer.instances.at(-1)!;
+  Object.defineProperty(idleArt.video, "readyState", { configurable: true, value: 4 });
+  Object.defineProperty(idleArt.video, "duration", { configurable: true, value: 10 });
+  idleArt.video.dispatchEvent(new Event("loadeddata"));
+  idleArt.video.dispatchEvent(new Event("canplay"));
+  idleView.unmount();
+  collector.flush({ finalizeCurrent: true });
+  assert.deepEqual(sent, []);
+
+  // 2) Real playback + manual seek back from 9s to 0.1s -> counts only real watchMs, not a loop.
+  collector.activate("detail-watch", 10);
+  const watchView = render(
+    createElement(VideoPlayer, {
+      src: "/sample.mp4",
+      poster: "",
+      title: "Watch",
+      telemetry: callbacks,
+    })
+  );
+  const watchArt = Artplayer.instances.at(-1)!;
+  const video = watchArt.video;
+  Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+  Object.defineProperty(video, "duration", { configurable: true, value: 10 });
+  await act(async () => {
+    await video.play();
+    video.currentTime = 0.2;
+    video.dispatchEvent(new Event("playing"));
+    for (const sec of [2.0, 4.0, 5.2]) {
+      video.currentTime = sec;
+      video.dispatchEvent(new Event("timeupdate"));
+    }
+    // User seeks near end and back to start; seeking pauses tracking so no fake loop occurs.
+    video.dispatchEvent(new Event("seeking"));
+    video.currentTime = 9.0;
+    video.dispatchEvent(new Event("timeupdate"));
+    video.dispatchEvent(new Event("seeking"));
+    video.currentTime = 0.1;
+    video.dispatchEvent(new Event("timeupdate"));
+  });
+  watchView.unmount();
+  collector.dispose();
+
+  assert.deepEqual(sent, [
+    {
+      videoId: "detail-watch",
+      source: "detail",
+      kind: "partial",
+      watchMs: 5000,
+      durationMs: 10000,
+    },
+  ]);
 });

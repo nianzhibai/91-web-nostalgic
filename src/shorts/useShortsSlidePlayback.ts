@@ -27,7 +27,7 @@ import type { useShortsAudio } from "./useShortsAudio";
 import type { ShortsKeyboardSeekPreview } from "./useShortsKeyboard";
 import { useShortsLoopWatchdog } from "./useShortsLoopWatchdog";
 import { formatClock, getMediaErrorName } from "./shortsFormat";
-import type { ShortsSlideTelemetryCallbacks } from "./useShortsTelemetry";
+import type { ShortsSlideTelemetryCallbacks } from "@/lib/useShortsTelemetry";
 
 // WebKit 会在极短的解码抖动中发 waiting。延迟一点再展示，避免视频画面
 // 仍在连续推进时闪出或残留加载图标。

@@ -13,9 +13,9 @@ import {
 } from "../src/data/videos";
 import { notifySessionCleanup } from "../src/lib/sessionCleanup";
 import {
+  ALL_SHORTS_FEED_MODES,
   loadShortsFeedState,
   saveShortsFeedState,
-  SHORTS_FEED_TABS,
 } from "../src/shorts/shortsFeed";
 import type { VideoDetail } from "../src/types";
 
@@ -172,8 +172,8 @@ test("session cleanup clears detail/recommendation prefetches and all shorts fee
     }
   });
 
-  for (const tab of SHORTS_FEED_TABS) {
-    saveShortsFeedState({ feedToken: `tok-${tab.key}`, cursor: 4 }, tab.key);
+  for (const mode of ALL_SHORTS_FEED_MODES) {
+    saveShortsFeedState({ feedToken: `tok-${mode}`, cursor: 4 }, mode);
   }
   await prefetchVideoDetail("vid-cache");
   await prefetchVideoRecommendations("vid-cache");
@@ -182,7 +182,7 @@ test("session cleanup clears detail/recommendation prefetches and all shorts fee
 
   assert.equal(consumePrefetchedVideoDetail("vid-cache"), null);
   assert.equal(consumePrefetchedVideoRecommendations("vid-cache"), null);
-  for (const tab of SHORTS_FEED_TABS) {
-    assert.deepEqual(loadShortsFeedState(tab.key), { feedToken: "", cursor: 0 });
+  for (const mode of ALL_SHORTS_FEED_MODES) {
+    assert.deepEqual(loadShortsFeedState(mode), { feedToken: "", cursor: 0 });
   }
 });
