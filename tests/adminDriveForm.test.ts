@@ -1208,30 +1208,28 @@ test("new drive type selection alone is not treated as unsaved config", () => {
   assert.doesNotMatch(helper, /form\.kind/);
 });
 
-test("drive generation actions keep fixed labels and remain clickable", () => {
-  assert.match(driveGenerationActionsSource, /label: "生成封面"/);
-  assert.match(driveGenerationActionsSource, /label: "生成预览"/);
-  assert.match(driveGenerationActionsSource, /label: "生成指纹"/);
-  assert.doesNotMatch(driveGenerationActionsSource, /disabled=|重试失败|继续生成/);
-  assert.match(driveComponentsSource, /<DriveGenerationActions driveId=\{d\.id\}/);
-  assert.match(drivesPageLoadingSource, /<DriveGenerationActions driveId=\{driveId\}/);
-});
-
-test("drive generation actions are iconless and evenly distributed", () => {
-  assert.match(
-    driveGenerationActionsSource,
-    /className="admin-detail-actions admin-generation-actions"/
-  );
-  assert.match(driveGenerationActionsSource, /label: "生成预览"/);
+test("drive generation uses a single fixed-label action button in the panel header", () => {
+  assert.match(driveGenerationActionsSource, /const GENERATE_LABEL = "生成资源"/);
+  assert.match(driveGenerationActionsSource, /api\.generateDrive\(driveId\)/);
+  assert.doesNotMatch(driveGenerationActionsSource, /生成封面|生成预览|生成指纹|disabled=|重试失败|继续生成/);
   assert.doesNotMatch(driveGenerationActionsSource, /RotateCcw|Wand2|CircleStop/);
   assert.match(
-    adminCss,
-    /\.admin-generation-actions\s*\{[^}]*grid-template-columns\s*:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s
+    driveComponentsSource,
+    /className="admin-gen-controls"[\s\S]*?<DriveGenerationActions driveId=\{d\.id\} onUpdated=\{onGenerationUpdated\} \/>[\s\S]*?<\/header>/
   );
   assert.match(
-    adminCss,
-    /\.admin-generation-actions \.admin-btn\s*\{[^}]*width\s*:\s*100%/s
+    drivesPageLoadingSource,
+    /className="admin-gen-controls"[\s\S]*?<DriveGenerationActions driveId=\{driveId\} \/>[\s\S]*?<\/header>/
   );
+  assert.doesNotMatch(adminCss, /\.admin-generation-actions\b/);
+  assert.match(adminCss, /\.admin-generation-trigger\.admin-btn\s*\{[^}]*height\s*:\s*30px/s);
+});
+
+test("drive generation preview column reflects disabled global preview policy", () => {
+  assert.match(driveComponentsSource, /usePreviewPolicy/);
+  assert.match(driveComponentsSource, /syncPreviewSettings/);
+  assert.match(driveComponentsSource, /disabled=\{previewPolicy === false\}/);
+  assert.match(driveComponentsSource, /showDisabled[\s\S]*?"已关闭"/);
 });
 
 test("drive preview generation has no per-drive switch", () => {

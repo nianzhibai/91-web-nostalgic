@@ -44,6 +44,7 @@ function mockPreviewPage(t: TestContext) {
 
 test("previews stay inactive until the global policy has loaded", () => {
   assert.equal(previewController.isEnabled(), false);
+  assert.equal(previewController.getPolicy(), null);
 });
 
 test("preview policy changes notify every independent card", () => {
@@ -52,9 +53,11 @@ test("preview policy changes notify every independent card", () => {
   const unsubscribe = previewController.subscribe(enabled => updates.push(enabled));
   applyPreviewEnabled(false);
   assert.equal(previewController.isEnabled(), false);
+  assert.equal(previewController.getPolicy(), false);
   assert.deepEqual(updates, [false]);
   applyPreviewEnabled(true);
   assert.equal(previewController.isEnabled(), true);
+  assert.equal(previewController.getPolicy(), true);
   assert.deepEqual(updates, [false, true]);
   unsubscribe();
   applyPreviewEnabled(false);
@@ -92,6 +95,7 @@ test("failed or malformed settings responses do not enable previews", async (t) 
     applyPreviewEnabled(true);
     await syncPreviewSettings();
     assert.equal(previewController.isEnabled(), false);
+    assert.equal(previewController.getPolicy(), null);
     mock.mock.restore();
   }
 });

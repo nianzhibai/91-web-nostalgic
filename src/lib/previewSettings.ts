@@ -27,11 +27,15 @@ export async function syncPreviewSettings(signal?: AbortSignal): Promise<void> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data: { previewEnabled?: unknown } = await response.json();
     if (requestRevision === revision && !signal?.aborted) {
-      previewController.setEnabled(data.previewEnabled === true);
+      if (typeof data.previewEnabled === "boolean") {
+        previewController.setEnabled(data.previewEnabled);
+      } else {
+        previewController.resetPolicy();
+      }
     }
   } catch {
     if (requestRevision === revision && !signal?.aborted) {
-      previewController.setEnabled(false);
+      previewController.resetPolicy();
     }
   } finally {
     clearTimeout(timeout);

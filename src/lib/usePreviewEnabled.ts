@@ -8,3 +8,11 @@ export function usePreviewEnabled(): boolean {
     () => false
   );
 }
+
+export function usePreviewPolicy(): boolean | null {
+  return useSyncExternalStore(
+    previewController.subscribe,
+    previewController.getPolicy,
+    () => null
+  );
+}

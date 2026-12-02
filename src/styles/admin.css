@@ -7383,11 +7383,22 @@ body.admin-mobile-nav-open {
 /* =========================================================
  * Drive Generation
  * ========================================================= */
+.admin-gen-head {
+  flex-wrap: wrap;
+}
+
+.admin-gen-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .admin-drive-parallelism {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
   font-size: var(--font-xs);
   color: var(--text-muted);
   font-weight: var(--weight-medium);
@@ -7397,11 +7408,18 @@ body.admin-mobile-nav-open {
   white-space: nowrap;
 }
 
+.admin-generation-trigger.admin-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 var(--space-3);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+
 .admin-gen-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
   min-width: 0;
 }
 
@@ -7731,23 +7749,6 @@ body.admin-mobile-nav-open {
   .admin-detail-actions__danger {
     grid-area: danger;
     margin-left: 0;
-  }
-}
-
-.admin-generation-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.admin-generation-actions .admin-btn {
-  justify-content: center;
-  min-width: 0;
-  width: 100%;
-}
-
-@media (max-width: 640px) {
-  .admin-generation-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

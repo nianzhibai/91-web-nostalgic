@@ -1,18 +1,16 @@
 import { useToast } from "@/components/ToastContext";
+import { Tooltip } from "@/components/Tooltip";
 import * as api from "../api";
 
-const actions = [
-  { label: "生成封面", generate: api.generateDriveThumbnails },
-  { label: "生成预览", generate: api.generateDrivePreviews },
-  { label: "生成指纹", generate: api.generateDriveFingerprints },
-];
+const GENERATE_LABEL = "生成资源";
+const GENERATE_TOOLTIP = "唤醒当前网盘的资源生成，将失败的指纹、封面与预览任务重新排队";
 
 export function DriveGenerationActions({ driveId, onUpdated }: { driveId: string; onUpdated?: () => void }) {
   const { show } = useToast();
 
-  async function generate(request: (id: string) => Promise<api.DriveGenerationResult>) {
+  async function generate() {
     try {
-      const result = await request(driveId);
+      const result = await api.generateDrive(driveId);
       show(result.message, result.state === "started" ? "success" : "info");
       onUpdated?.();
     } catch (error) {
@@ -21,12 +19,10 @@ export function DriveGenerationActions({ driveId, onUpdated }: { driveId: string
   }
 
   return (
-    <div className="admin-detail-actions admin-generation-actions">
-      {actions.map((action) => (
-        <button key={action.label} type="button" className="admin-btn" onClick={() => void generate(action.generate)}>
-          <span>{action.label}</span>
-        </button>
-      ))}
-    </div>
+    <Tooltip label={GENERATE_TOOLTIP}>
+      <button type="button" className="admin-btn admin-generation-trigger" onClick={() => void generate()}>
+        <span>{GENERATE_LABEL}</span>
+      </button>
+    </Tooltip>
   );
 }

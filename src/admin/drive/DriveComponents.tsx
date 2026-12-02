@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity } from "lucide-react";
 import { useToast } from "@/components/ToastContext";
 import { Select } from "@/components/Select";
+import { syncPreviewSettings } from "@/lib/previewSettings";
+import { usePreviewPolicy } from "@/lib/usePreviewEnabled";
 import * as api from "../api";
 import { DriveGenerationActions } from "./DriveGenerationActions";
 import {
@@ -89,7 +91,14 @@ export function DriveGenerationPanel({
 }) {
   const { show } = useToast();
   const [savingParallelism, setSavingParallelism] = useState(false);
+  const previewPolicy = usePreviewPolicy();
   const parallelism = d.generationParallelism ?? 0;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void syncPreviewSettings(controller.signal);
+    return () => controller.abort();
+  }, []);
 
   async function handleParallelismChange(next: number) {
     if (savingParallelism || next === parallelism) return;
@@ -106,26 +115,29 @@ export function DriveGenerationPanel({
 
   return (
     <div className="admin-detail-card">
-      <header className="admin-detail-card__title">
+      <header className="admin-detail-card__title admin-gen-head">
         <div className="admin-detail-card__title-left">
           <Activity size={16} />
           <span>生成状态</span>
         </div>
-        <div className="admin-drive-parallelism">
-          <Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">
-            <span className="admin-drive-parallelism__label" aria-hidden="true">生成并发</span>
-          </Tooltip>
-          <Select
-            size="sm"
-            aria-label="单盘生成并发"
-            value={String(parallelism)}
-            disabled={savingParallelism}
-            onValueChange={(value) => void handleParallelismChange(Number(value))}
-            options={[
-              { value: "0", label: "默认" },
-              ...DRIVE_PARALLELISM_OPTIONS.map((value) => ({ value, label: value })),
-            ]}
-          />
+        <div className="admin-gen-controls">
+          <div className="admin-drive-parallelism">
+            <Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">
+              <span className="admin-drive-parallelism__label" aria-hidden="true">生成并发</span>
+            </Tooltip>
+            <Select
+              size="sm"
+              aria-label="单盘生成并发"
+              value={String(parallelism)}
+              disabled={savingParallelism}
+              onValueChange={(value) => void handleParallelismChange(Number(value))}
+              options={[
+                { value: "0", label: "默认" },
+                ...DRIVE_PARALLELISM_OPTIONS.map((value) => ({ value, label: value })),
+              ]}
+            />
+          </div>
+          <DriveGenerationActions driveId={d.id} onUpdated={onGenerationUpdated} />
         </div>
       </header>
 
@@ -150,6 +162,8 @@ export function DriveGenerationPanel({
           status={d.previewGenerationStatus}
           loading={runtimeLoading}
           countsLoading={countsLoading}
+          disabled={previewPolicy === false}
+          disabledTitle="预览视频生成已关闭"
           ready={d.teaserReadyCount}
           pending={d.teaserPendingCount}
           failed={d.teaserFailedCount}
@@ -164,8 +178,6 @@ export function DriveGenerationPanel({
           failed={d.fingerprintFailedCount}
         />
       </div>
-
-      <DriveGenerationActions driveId={d.id} onUpdated={onGenerationUpdated} />
     </div>
   );
 }
@@ -179,6 +191,8 @@ function DriveGenCol({
   showCounts = true,
   loading = false,
   countsLoading = false,
+  disabled = false,
+  disabledTitle,
 }: {
   label: string;
   status?: api.DriveGenerationStatus;
@@ -188,11 +202,22 @@ function DriveGenCol({
   showCounts?: boolean;
   loading?: boolean;
   countsLoading?: boolean;
+  disabled?: boolean;
+  disabledTitle?: string;
 }) {
   const state = status?.state || "idle";
   const detail = generationDetail(status);
-  const title = generationTitle(status, detail);
-  const stateLabel = loading ? "加载中" : !status ? "状态未知" : label === "抓取" && state === "scanning" ? "抓取中" : generationStateLabel(state);
+  const showDisabled = disabled && !loading && Boolean(status) && state === "idle";
+  const title = showDisabled ? disabledTitle : generationTitle(status, detail);
+  const stateLabel = loading
+    ? "加载中"
+    : !status
+    ? "状态未知"
+    : showDisabled
+    ? "已关闭"
+    : label === "抓取" && state === "scanning"
+    ? "抓取中"
+    : generationStateLabel(state);
   const showScanProgress = !loading && !showCounts && (Boolean(status?.result) || state === "scanning" || (status?.scannedCount ?? 0) > 0 || (status?.addedCount ?? 0) > 0);
   const scannedLabel = label === "抓取" ? "已抓取" : "已扫描";
   return (
