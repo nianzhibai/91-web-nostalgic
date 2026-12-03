@@ -148,7 +148,7 @@ test("historical queries, metadata, stream URL, and exports use the new API cont
         totalCount: 12,
         level: "info",
         retentionDays: 14,
-        components: ["scan", "preview"],
+        components: ["scan", "media"],
         writeHealth: { failedWrites: 0, droppedWrites: 0 },
       });
     }
@@ -157,7 +157,7 @@ test("historical queries, metadata, stream URL, and exports use the new API cont
   try {
     const meta = await getLogsMeta();
     assert.equal(meta.totalCount, 12);
-    assert.deepEqual(meta.components, ["scan", "preview"]);
+    assert.deepEqual(meta.components, ["scan", "media"]);
 
     const blob = await downloadLogs({ level: "error", query: "drive-1", before: 500, format: "jsonl" });
     const url = new URL(requestedURL, "http://localhost");
