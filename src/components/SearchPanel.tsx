@@ -72,6 +72,13 @@ export const SearchPanel = memo(function SearchPanel({
 
   function handleReset() {
     setKeyword("");
+    // With results on screen, clearing the box also leaves the search so the
+    // input and the listing never disagree. Otherwise keep typing.
+    if (committedKeyword.trim()) {
+      inputRef.current?.blur();
+      commitSearch("");
+      return;
+    }
     inputRef.current?.focus();
   }
 

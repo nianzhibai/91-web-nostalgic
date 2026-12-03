@@ -233,7 +233,7 @@ test("home and list pages load the shared tag cloud independently from video res
   assert.match(homePageSource, /<SortToolbar[\s\S]*?sort=\{searchSort\}/);
   assert.match(homePageSource, /withListingNavigation\(current, \{ sort: nextSort, page: 1 \}\)/);
   assert.doesNotMatch(homePageSource, /ViewMode|readListingView|withListingView|compact=/);
-  assert.match(homePageSource, /variant=\{hasActiveFilter \? "no-results" : "empty"\}[\s\S]*?text=\{hasActiveFilter \? "未查询到" : "当前库中没有视频"\}/);
+  assert.match(homePageSource, /variant=\{hasActiveFilter \? "no-results" : "empty"\}[\s\S]*?text=\{\s*hasActiveSearch\s*\?\s*SEARCH_NO_RESULTS_TEXT\s*:\s*hasActiveFilter\s*\?\s*"未查询到"\s*:\s*"当前库中没有视频"\s*\}/);
   assert.match(homePageSource, /<VirtualVideoGrid[\s\S]*?onLoadMore=\{homeFeed\.loadMore\}/);
   assert.match(homePageSource, /const feedHasContent = feedItems\.length > 0/);
   assert.match(homePageSource, /<TagCloud linkBasePath="\/" \/>/);

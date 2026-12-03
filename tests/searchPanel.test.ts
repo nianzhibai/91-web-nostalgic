@@ -6,6 +6,12 @@ import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { SearchPanel } from "../src/components/SearchPanel";
 import { act, fireEvent, render } from "./helpers/dom";
 
+// Compare focus as a boolean. A failing assert on two jsdom nodes makes
+// node:assert inspect the whole document graph and exhausts memory.
+function isFocused(element: Element): boolean {
+  return document.activeElement === element;
+}
+
 // React's form event handling needs the browser's HTMLFormElement overload.
 Object.defineProperty(globalThis, "FormData", { configurable: true, value: window.FormData });
 
@@ -38,7 +44,7 @@ for (const variant of ["default", "uiverse"] as const) {
     fireEvent.click(submit);
     assert.deepEqual(searches, ["新关键词"]);
     assert.equal(input.value, "新关键词");
-    assert.notEqual(document.activeElement, input);
+    assert.equal(isFocused(input), false);
   });
 }
 
@@ -63,22 +69,30 @@ test("submitting updates the URL once, resets pagination and tags, and supports 
   assert.equal(input.value, "目标关键词");
 });
 
-test("clear only edits the draft, restores input focus, and waits for submission to remove the query", () => {
-  const { input, submit, router, getByRole } = renderSearch({ variant: "uiverse" }, [
+test("clearing an active search leaves it while keeping tags and sort", () => {
+  const { input, router, getByRole } = renderSearch({ variant: "uiverse" }, [
     "/list?q=关键词&tag=旅行&sort=latest",
   ]);
-  const clear = getByRole("button", { name: "清空搜索" }) as HTMLButtonElement;
-  fireEvent.click(clear);
+  input.focus();
+  fireEvent.click(getByRole("button", { name: "清空搜索" }));
   assert.equal(input.value, "");
-  assert.equal(document.activeElement, input);
-  assert.equal(clear.disabled, true);
-  assert.equal(new URLSearchParams(router.state.location.search).get("q"), "关键词");
-
-  fireEvent.click(submit);
+  assert.equal(isFocused(input), false);
   const params = new URLSearchParams(router.state.location.search);
+  assert.equal(router.state.location.pathname, "/list");
   assert.equal(params.has("q"), false);
   assert.equal(params.get("tag"), "旅行");
   assert.equal(params.get("sort"), "latest");
+});
+
+test("clearing a draft without an active search only edits the input", () => {
+  const { input, router, getByRole } = renderSearch({ variant: "uiverse" }, ["/list?tag=旅行"]);
+  fireEvent.change(input, { target: { value: "草稿" } });
+  const clear = getByRole("button", { name: "清空搜索" }) as HTMLButtonElement;
+  fireEvent.click(clear);
+  assert.equal(input.value, "");
+  assert.equal(isFocused(input), true);
+  assert.equal(clear.disabled, true);
+  assert.equal(router.state.location.search, "?tag=旅行");
 });
 
 test("IME confirmation Enter never submits, including Safari's legacy key code", () => {
@@ -90,17 +104,17 @@ test("IME confirmation Enter never submits, including Safari's legacy key code",
   assert.equal(fireEvent.keyDown(input, { key: "Enter", isComposing: true }), false);
   fireEvent.submit(form);
   assert.deepEqual(searches, []);
-  assert.equal(document.activeElement, input);
+  assert.equal(isFocused(input), true);
 
   fireEvent.compositionEnd(input);
   assert.equal(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 }), false);
   assert.equal(fireEvent.keyDown(input, { key: "Enter", isComposing: true }), false);
   assert.deepEqual(searches, []);
-  assert.equal(document.activeElement, input);
+  assert.equal(isFocused(input), true);
   assert.equal(fireEvent.keyDown(input, { key: "Enter" }), true);
   fireEvent.click(submit);
   assert.deepEqual(searches, ["中文"]);
-  assert.notEqual(document.activeElement, input);
+  assert.equal(isFocused(input), false);
 });
 
 test("loading blocks duplicate submissions while allowing a different keyword", () => {
@@ -133,7 +147,7 @@ test("the progress line only follows submissions and resets after completion or 
   fireEvent.change(input, { target: { value: "下一次搜索" } });
   assert.equal(form.dataset.searching, undefined);
   fireEvent.submit(form);
-  assert.notEqual(document.activeElement, input);
+  assert.equal(isFocused(input), false);
   view.rerender(wrapper({ ...props, value: "下一次搜索", loading: true }));
   assert.equal(form.dataset.searching, "true");
   view.rerender(wrapper({ ...props, value: "下一次搜索", loading: false }));

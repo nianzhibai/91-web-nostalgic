@@ -57,7 +57,7 @@ test("listing page keeps the public discovery layout and empty semantics", () =>
   assert.match(listingPageSource, /className="container page-section listing-discovery-section"/);
   assert.match(listingPageSource, /className="container page-section listing-primary-section"/);
   assert.match(listingPageSource, /variant=\{hasActiveFilter \? "no-results" : "empty"\}/);
-  assert.match(listingPageSource, /text=\{hasActiveFilter \? "未查询到" : "当前库中没有视频"\}/);
+  assert.match(listingPageSource, /text=\{\s*hasActiveSearch\s*\?\s*SEARCH_NO_RESULTS_TEXT\s*:\s*hasActiveFilter\s*\?\s*"未查询到"\s*:\s*"当前库中没有视频"\s*\}/);
 
   const discoverySection = ruleBody(layoutCss, ".listing-discovery-section");
   assert.match(discoverySection, /padding-bottom\s*:\s*var\(--space-2\)/);

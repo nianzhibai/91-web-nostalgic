@@ -17,6 +17,7 @@ import {
 } from "@/lib/listingSearchParams";
 import { MOBILE_VIDEO_PAGE_SIZE, useIsMobile } from "@/lib/responsive";
 import { useRouteActivity } from "@/lib/routeActivity";
+import { SEARCH_NO_RESULTS_TEXT } from "@/lib/searchCopy";
 import { useInfiniteListing } from "@/lib/useInfiniteListing";
 import {
   useListingRestoreTarget,
@@ -68,7 +69,8 @@ export default function ListingPage() {
   const showSkeleton = listing.initialLoading && !hasContent;
   const showEmptyError = listing.failed && !hasContent;
   const showTailError = listing.failed && hasContent;
-  const hasActiveFilter = keyword.trim().length > 0 || tag.trim().length > 0;
+  const hasActiveSearch = keyword.trim().length > 0;
+  const hasActiveFilter = hasActiveSearch || tag.trim().length > 0;
   const eagerCount = isMobile ? 2 : 4;
   const previousQueryKeyRef = useRef(queryKey);
 
@@ -122,7 +124,7 @@ export default function ListingPage() {
       <div className="container page-section listing-primary-section">
         <SortToolbar
           sort={sort}
-          showRelevance={keyword.trim().length > 0}
+          showRelevance={hasActiveSearch}
           sortDisabled={listing.initialLoading}
           onSortChange={handleSortChange}
         />
@@ -142,7 +144,13 @@ export default function ListingPage() {
         ) : !hasContent ? (
           <AdminEmptyVisual
             variant={hasActiveFilter ? "no-results" : "empty"}
-            text={hasActiveFilter ? "未查询到" : "当前库中没有视频"}
+            text={
+              hasActiveSearch
+                ? SEARCH_NO_RESULTS_TEXT
+                : hasActiveFilter
+                  ? "未查询到"
+                  : "当前库中没有视频"
+            }
             className="admin-empty-state admin-empty-state--plain listing-empty-state"
           />
         ) : (
