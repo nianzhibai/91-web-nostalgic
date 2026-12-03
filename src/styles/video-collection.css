@@ -375,22 +375,6 @@
     color: var(--accent-strong);
   }
 
-  .vd-collection-item__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px 10px;
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    line-height: 1.4;
-  }
-
-  .vd-collection-item__meta span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
   .vd-collection-sheet__state {
     min-height: 0;
     flex: 1 1 auto;

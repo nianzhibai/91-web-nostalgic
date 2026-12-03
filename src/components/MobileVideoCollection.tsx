@@ -10,7 +10,7 @@ import {
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowUpDown, ChevronRight, Eye, X } from "lucide-react";
+import { ArrowUpDown, ChevronRight, X } from "lucide-react";
 import { MOBILE_NAV_QUERY } from "@/lib/responsive";
 import type {
   VideoCollectionItem,
@@ -729,12 +729,9 @@ const CollectionItem = forwardRef<HTMLLIElement, CollectionItemProps>(
             >
               {video.title}
             </h3>
-            <div className="vd-collection-item__meta">
+            <div className="vd-rail__meta">
+              <span>{formatCount(video.views)} 观看</span>
               {video.publishedAt && <span>{video.publishedAt}</span>}
-              <span>
-                <Eye size={12} aria-hidden="true" />
-                {formatCount(video.views)} 次观看
-              </span>
             </div>
           </div>
         </Link>

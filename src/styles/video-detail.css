@@ -812,12 +812,6 @@
   font-weight: var(--weight-medium);
 }
 
-.vd-rail__views {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .vd-rail__state {
   min-height: 180px;
   display: grid;

@@ -513,12 +513,18 @@ test("selecting another collection item replaces the fallback history layer", as
   }
 });
 
-test("collection view counts use the shared eye icon", () => {
+test("collection view counts match recommendation rail meta format without an eye icon", () => {
   assert.match(
     componentSource,
-    /<Eye size=\{12\} aria-hidden="true" \/>\s*\{formatCount\(video\.views\)\} 次观看/
+    /className="vd-rail__meta">\s*<span>\{formatCount\(video\.views\)\} 观看<\/span>\s*\{video\.publishedAt && <span>\{video\.publishedAt\}<\/span>\}/
   );
-  assert.doesNotMatch(componentSource, /<Play/);
+  assert.match(
+    detailStylesSource,
+    /\.vd-rail__meta span \+ span::before\s*\{[^}]*content:\s*"·";/
+  );
+  assert.doesNotMatch(stylesSource, /vd-collection-item__meta/);
+  assert.doesNotMatch(componentSource, /<Eye\b|<Play\b|次观看/);
+  assert.doesNotMatch(railSource, /<Eye\b|vd-rail__views/);
 });
 
 test("collection sheet uses a compact header without shrinking the close hit target", () => {
