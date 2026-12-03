@@ -63,6 +63,7 @@ import {
 } from "@/shorts/shortsReactionQueue";
 import {
   createShortsRecommendationAnchorState,
+  nextShortsAnchorSequence,
   readShortsAnchorVideoId,
   recordShortsAnchorReaction,
   recordShortsAnchorWatchEvent,
@@ -102,6 +103,12 @@ import "@/styles/shorts-desktop.css";
 // 半径留足 3 屏，确保媒体池中相邻及回看插槽不会因离开视口过早卸载。
 const SLIDE_CONTENT_WINDOW_RADIUS = 3;
 const ROLLING_PREWARM_LOOKAHEAD = 2;
+
+type ShortsReactionMeta = {
+  mode: ShortsFeedMode;
+  session: number;
+  seq: number;
+};
 
 function shortsEmptyText(mode: ShortsFeedMode): string {
   switch (mode) {
@@ -288,19 +295,30 @@ function ShortsPlayback({
     []
   );
 
-  // 按视频串行合并的三态互动队列（保存权威 reaction 与 likes），避免快速连点并发乱序及重挂载计数回退。
+  // 按视频串行合并的三态互动队列，并在确认后把权威状态写回当前队列 items，避免跨轮或切 Tab 时旧缓存遮蔽服务端新计数。
   const anchorStateRef = useRef(createShortsRecommendationAnchorState());
-  const reactionQueueRef = useRef<ReturnType<typeof createShortsReactionQueue> | null>(null);
+  const queueSessionRef = useRef(0);
+  const updateItemReactionRef = useRef<
+    ((videoId: string, patch: { reaction: VideoReaction; likes: number }) => void) | null
+  >(null);
+  const reactionQueueRef = useRef<
+    ReturnType<typeof createShortsReactionQueue<ShortsReactionMeta>> | null
+  >(null);
   if (!reactionQueueRef.current) {
-    reactionQueueRef.current = createShortsReactionQueue({
+    reactionQueueRef.current = createShortsReactionQueue<ShortsReactionMeta>({
       submit: setVideoReaction,
-      onConfirmed: (videoId, result, previousConfirmed) => {
-        if (modeRef.current === "recommend") {
+      onConfirmed: (videoId, result, previousConfirmed, meta) => {
+        updateItemReactionRef.current?.(videoId, {
+          reaction: result.reaction,
+          likes: result.likes,
+        });
+        if (meta?.mode === "recommend" && meta.session === queueSessionRef.current) {
           recordShortsAnchorReaction(
             anchorStateRef.current,
             videoId,
             result.reaction,
-            previousConfirmed
+            previousConfirmed,
+            meta.seq
           );
         }
       },
@@ -320,15 +338,14 @@ function ShortsPlayback({
   useEffect(() => cancelDislikeAdvance, [cancelDislikeAdvance]);
 
   const telemetry = useShortsTelemetry({
-    onEventsFlushed: (events) => {
+    onFinalize: (ev) => {
       if (modeRef.current !== "recommend") return;
-      for (const ev of events) {
-        recordShortsAnchorWatchEvent(anchorStateRef.current, ev.videoId, ev.kind);
-      }
+      recordShortsAnchorWatchEvent(anchorStateRef.current, ev.videoId, ev.kind);
     },
   });
 
   const handleQueueReset = useCallback(() => {
+    queueSessionRef.current += 1;
     cancelDislikeAdvance();
     telemetry.flush({ keepalive: false, finalizeCurrent: true });
     resetShortsRecommendationAnchor(anchorStateRef.current);
@@ -359,7 +376,15 @@ function ShortsPlayback({
     setHudText(null);
   }, [cancelDislikeAdvance, telemetry.flush, useDocumentScroll]);
 
-  const { items, loading, empty, loadError, loadMore, trimQueueBefore } = useShortsFeed(
+  const {
+    items,
+    loading,
+    empty,
+    loadError,
+    loadMore,
+    trimQueueBefore,
+    updateItemReaction,
+  } = useShortsFeed(
     activeIndex,
     handleQueueReset,
     mode,
@@ -367,7 +392,7 @@ function ShortsPlayback({
       prepareAfterVideoId: async ({ mode: requestMode, isNewRound, signal }) => {
         // Flush finalized watch events and wait briefly for persistence so
         // the next snapshot/ranking reflects recently watched videos without racing.
-        await telemetry.flush({ keepalive: false, maxWaitMs: 1000, signal });
+        await telemetry.flush({ keepalive: false, maxWaitMs: 500, signal });
         if (isNewRound) {
           const currentId = activeVideoIdRef.current;
           if (currentId && !anchorStateRef.current.dislikedIds.has(currentId)) {
@@ -383,6 +408,7 @@ function ShortsPlayback({
       },
     }
   );
+  updateItemReactionRef.current = updateItemReaction;
 
   const activeItemKey = items[activeIndex] ? shortsQueueItemKey(items[activeIndex]) : "";
   const activeItemKeyRef = useRef(activeItemKey);
@@ -561,13 +587,18 @@ function ShortsPlayback({
     if (index === activeIndexRef.current) setActiveReadyForPreload(false);
   }, []);
 
-  // 统一通过按视频串行队列提交账号级三态 reaction，并在服务端确认后同步推荐锚点。
+  // 统一通过按视频串行队列提交账号级三态 reaction，入队时记录当时的模式、会话世代与行为序号，避免跨 Tab 或慢网迟到确认污染推荐锚点。
   const handleReactionChange = useCallback(
     (
       videoId: string,
       nextReaction: VideoReaction,
       baseline: ShortsReactionSnapshot
-    ) => reactionQueueRef.current!.enqueue(videoId, nextReaction, baseline),
+    ) =>
+      reactionQueueRef.current!.enqueue(videoId, nextReaction, baseline, {
+        mode: modeRef.current,
+        session: queueSessionRef.current,
+        seq: nextShortsAnchorSequence(anchorStateRef.current),
+      }),
     []
   );
 

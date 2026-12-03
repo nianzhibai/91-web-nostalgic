@@ -122,7 +122,7 @@ test("shorts uses account reactions, watch telemetry, positive after-anchor, rol
   assert.match(shortsItemSource, /reaction\?:/);
   assert.doesNotMatch(shortsPageOnlySource, /visitId|loadOrCreateShortsVisitId/);
   assert.match(shortsPageOnlySource, /useShortsTelemetry\(/);
-  assert.match(shortsPageOnlySource, /createShortsReactionQueue\(/);
+  assert.match(shortsPageOnlySource, /createShortsReactionQueue(?:<[^>]+>)?\(/);
   assert.match(shortsPageOnlySource, /prepareAfterVideoId:/);
   assert.match(shortsActionRailSource, /data-shorts-dislike=""/);
   assert.match(shortsPageOnlySource, /prewarmShorts\(upcoming,/);

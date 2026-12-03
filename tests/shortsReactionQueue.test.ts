@@ -7,6 +7,7 @@ import type { ShortsItem, VideoReactionResult } from "../src/data/videos";
 import type { VideoReaction } from "../src/lib/videoReaction";
 import { createShortsReactionQueue } from "../src/shorts/shortsReactionQueue";
 import { ShortsSlide } from "../src/shorts/ShortsSlide";
+import { useShortsFeed } from "../src/shorts/useShortsFeed";
 import type { ShortsSlideTelemetryCallbacks } from "../src/lib/useShortsTelemetry";
 
 const noopTelemetry: ShortsSlideTelemetryCallbacks = {
@@ -15,7 +16,7 @@ const noopTelemetry: ShortsSlideTelemetryCallbacks = {
   onPause: () => undefined,
 };
 
-test("createShortsReactionQueue serializes per-video updates, coalesces rapid taps, handles server clamping, and rolls back to last confirmed state", async () => {
+test("createShortsReactionQueue serializes per-video updates, preserves per-tap metadata, handles server clamping, and evicts settled entries", async () => {
   type Deferred = {
     videoId: string;
     reaction: VideoReaction;
@@ -27,26 +28,29 @@ test("createShortsReactionQueue serializes per-video updates, coalesces rapid ta
     videoId: string;
     reaction: VideoReaction;
     previous: VideoReaction;
+    meta?: { mode: string };
   }> = [];
 
-  const queue = createShortsReactionQueue({
+  const queue = createShortsReactionQueue<{ mode: string }>({
     submit: (videoId, reaction) =>
       new Promise<VideoReactionResult>((resolve, reject) => {
         pending.push({ videoId, reaction, resolve, reject });
       }),
-    onConfirmed: (videoId, result, previous) => {
-      confirmedTransitions.push({ videoId, reaction: result.reaction, previous });
+    onConfirmed: (videoId, result, previous, meta) => {
+      confirmedTransitions.push({ videoId, reaction: result.reaction, previous, meta });
     },
   });
 
   // 1) Rapid like -> none -> like issues only ONE PUT because the final target matches the in-flight request.
-  const first = queue.enqueue("v1", "like", { reaction: "none", likes: 10 });
-  const second = queue.enqueue("v1", "none", first.optimistic);
-  const third = queue.enqueue("v1", "like", second.optimistic);
+  const first = queue.enqueue("v1", "like", { reaction: "none", likes: 10 }, { mode: "random" });
+  const second = queue.enqueue("v1", "none", first.optimistic, { mode: "random" });
+  const third = queue.enqueue("v1", "like", second.optimistic, { mode: "random" });
   assert.equal(pending.length, 1);
   assert.deepEqual(first.optimistic, { reaction: "like", likes: 11 });
   assert.deepEqual(second.optimistic, { reaction: "none", likes: 10 });
   assert.deepEqual(third.optimistic, { reaction: "like", likes: 11 });
+  // While in flight, read() exposes the optimistic snapshot over stale server props.
+  assert.deepEqual(queue.read("v1", "none", 10), { reaction: "like", likes: 11 });
 
   pending.shift()!.resolve({ reaction: "like", likes: 11, dislikes: 0 });
   const [o1, o2, o3] = await Promise.all([first.promise, second.promise, third.promise]);
@@ -55,12 +59,13 @@ test("createShortsReactionQueue serializes per-video updates, coalesces rapid ta
   assert.equal(o2.superseded, true);
   assert.equal(o3.superseded, false);
   assert.equal(o3.status, "confirmed");
-  assert.deepEqual(queue.read("v1", "none", 10), { reaction: "like", likes: 11 });
+  // Once settled, the entry is evicted so fresh server batches surface updated counts.
+  assert.deepEqual(queue.read("v1", "like", 25), { reaction: "like", likes: 25 });
 
   // 2) Rapid none -> like -> dislike serializes PUT #2 after PUT #1; if PUT #2 fails,
   //    state rolls back to PUT #1's server-confirmed "like" (likes=4), never stale "none".
-  const step1 = queue.enqueue("v2", "like", { reaction: "none", likes: 3 });
-  const step2 = queue.enqueue("v2", "dislike", step1.optimistic);
+  const step1 = queue.enqueue("v2", "like", { reaction: "none", likes: 3 }, { mode: "recommend" });
+  const step2 = queue.enqueue("v2", "dislike", step1.optimistic, { mode: "recommend" });
   assert.equal(pending.length, 1);
   assert.equal(pending[0].reaction, "like");
 
@@ -77,10 +82,9 @@ test("createShortsReactionQueue serializes per-video updates, coalesces rapid ta
   if (step2Outcome.status === "failed") {
     assert.deepEqual(step2Outcome.snapshot, { reaction: "like", likes: 4 });
   }
-  assert.deepEqual(queue.read("v2", "none", 3), { reaction: "like", likes: 4 });
   assert.deepEqual(confirmedTransitions, [
-    { videoId: "v1", reaction: "like", previous: "none" },
-    { videoId: "v2", reaction: "like", previous: "none" },
+    { videoId: "v1", reaction: "like", previous: "none", meta: { mode: "random" } },
+    { videoId: "v2", reaction: "like", previous: "none", meta: { mode: "recommend" } },
   ]);
 
   // 3) If the server returns a different reaction than requested (e.g. clamped to "none"),
@@ -107,6 +111,10 @@ test("ShortsSlide exposes tri-state dislike button with in-place feedback, auto-
   const dislikedKeys: string[] = [];
   let cancelCount = 0;
   let shouldFail = false;
+  let queueItemState: { reaction: VideoReaction; likes: number } = {
+    reaction: "like",
+    likes: 3,
+  };
 
   const reactionQueue = createShortsReactionQueue({
     submit: async (videoId, reaction): Promise<VideoReactionResult> => {
@@ -118,9 +126,18 @@ test("ShortsSlide exposes tri-state dislike button with in-place feedback, auto-
         dislikes: reaction === "dislike" ? 1 : 0,
       };
     },
+    onConfirmed: (_videoId, result) => {
+      queueItemState = { reaction: result.reaction, likes: result.likes };
+    },
   });
 
-  function Harness({ serverReaction }: { serverReaction?: VideoReaction }) {
+  function Harness({
+    serverReaction,
+    serverLikes,
+  }: {
+    serverReaction?: VideoReaction;
+    serverLikes?: number;
+  }) {
     const viewedIdsRef = useRef(new Set<string>());
     return createElement(
       MemoryRouter,
@@ -137,9 +154,9 @@ test("ShortsSlide exposes tri-state dislike button with in-place feedback, auto-
           previewStrategy: "teaser-file",
           duration: "00:15",
           views: 10,
-          likes: 3,
+          likes: serverLikes ?? queueItemState.likes,
           publishedAt: "2026-12-01",
-          reaction: serverReaction,
+          reaction: serverReaction ?? queueItemState.reaction,
         } as ShortsItem,
         itemKey: "tok:1",
         index: 0,
@@ -230,7 +247,8 @@ test("ShortsSlide exposes tri-state dislike button with in-place feedback, auto-
   assert.equal(dislikeBtn().getAttribute("aria-pressed"), "true");
   assert.deepEqual(huds, ["操作失败，请重试"]);
 
-  // Remounting the slide after liking preserves both active reaction and server-confirmed likeCount (4 vs stale item.likes 3).
+  // Remounting the slide after liking reads the queue-synced item state (4), and
+  // a later fresh server batch with an updated count (12) is not shadowed by stale cache.
   shouldFail = false;
   await act(async () => {
     fireEvent.click(likeBtn());
@@ -239,9 +257,15 @@ test("ShortsSlide exposes tri-state dislike button with in-place feedback, auto-
   await act(async () => {
     view.unmount();
   });
-  render(createElement(Harness, { serverReaction: "none" }));
+  const remounted = render(createElement(Harness, {}));
   assert.equal(likeBtn().getAttribute("aria-pressed"), "true");
   assert.equal(likeBtn().textContent, "4");
+  await act(async () => {
+    remounted.unmount();
+  });
+  render(createElement(Harness, { serverReaction: "like", serverLikes: 12 }));
+  assert.equal(likeBtn().getAttribute("aria-pressed"), "true");
+  assert.equal(likeBtn().textContent, "12");
 });
 
 test("remounted ShortsSlide receives failure rollback via queue subscription", async () => {
@@ -348,4 +372,58 @@ test("remounted ShortsSlide receives failure rollback via queue subscription", a
   });
   assert.equal(likeBtn().getAttribute("aria-pressed"), "false");
   assert.equal(likeBtn().textContent, "3");
+});
+
+test("useShortsFeed updateItemReaction patches matching queued items in place", async (t) => {
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  });
+
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      items: [
+        { id: "v-1", feedCursor: 1, reaction: "none", likes: 3 },
+        { id: "v-2", feedCursor: 2, reaction: "none", likes: 7 },
+      ],
+      total: 2,
+      feedToken: "tok-sync",
+      nextCursor: 2,
+      roundComplete: true,
+    })
+  );
+
+  let renderer: ReturnType<typeof render> | undefined;
+  t.after(async () => {
+    await act(async () => renderer?.unmount());
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  });
+
+  let feed!: ReturnType<typeof useShortsFeed>;
+  function Probe() {
+    feed = useShortsFeed(0, () => undefined, "latest");
+    return null;
+  }
+
+  await act(async () => {
+    renderer = render(createElement(Probe));
+  });
+
+  await act(async () => {
+    feed.updateItemReaction("v-1", { reaction: "like", likes: 4 });
+  });
+  assert.equal(feed.items[0].reaction, "like");
+  assert.equal(feed.items[0].likes, 4);
+  assert.equal(feed.items[1].reaction, "none");
+  assert.equal(feed.items[1].likes, 7);
 });

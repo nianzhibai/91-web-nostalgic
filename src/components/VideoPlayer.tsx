@@ -742,7 +742,12 @@ function mountArtPlayer({
 
   function handlePause() {
     resetFastRate();
-    handleTelemetryPause();
+    // Browsers commonly dispatch `pause` with `video.ended === true` right
+    // before `ended`; keep `lastMediaSec` intact so `handleEnded` can credit
+    // the final tail before pausing telemetry.
+    if (!video.ended) {
+      handleTelemetryPause();
+    }
   }
 
   function handleEnded() {

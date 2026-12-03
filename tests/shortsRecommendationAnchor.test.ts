@@ -3,9 +3,11 @@ import test from "node:test";
 import { createElement } from "react";
 import { act, render } from "./helpers/dom";
 import { notifySessionCleanup } from "../src/lib/sessionCleanup";
+import { useShortsTelemetry } from "../src/lib/useShortsTelemetry";
 import {
   SHORTS_ANCHOR_MAX_CONSECUTIVE_SKIPS,
   createShortsRecommendationAnchorState,
+  nextShortsAnchorSequence,
   readShortsAnchorVideoId,
   recordShortsAnchorReaction,
   recordShortsAnchorWatchEvent,
@@ -63,6 +65,95 @@ test("shorts positive anchor stays empty on cold start and updates from likes an
   assert.equal(readShortsAnchorVideoId(state), undefined);
   assert.equal(state.likedIds.size, 0);
   assert.equal(state.dislikedIds.size, 0);
+  assert.equal(state.anchorSeq, 0);
+  assert.equal(state.nextSeq, 0);
+});
+
+test("SDK onFinalize updates anchor immediately and tap-time reaction seq prevents slow-network clobbering", async (t) => {
+  const anchorState = createShortsRecommendationAnchorState();
+  let telemetryApi!: ReturnType<typeof useShortsTelemetry>;
+  const sent: string[] = [];
+
+  function Probe() {
+    telemetryApi = useShortsTelemetry({
+      onFinalize: (ev) => {
+        recordShortsAnchorWatchEvent(anchorState, ev.videoId, ev.kind);
+      },
+      send: (events) => {
+        sent.push(...events.map((ev) => ev.videoId));
+      },
+    });
+    return null;
+  }
+
+  let view!: ReturnType<typeof render>;
+  t.after(async () => {
+    await act(async () => view?.unmount());
+  });
+  await act(async () => {
+    view = render(createElement(Probe));
+  });
+
+  // 1) Finalizing a completed clip updates the anchor immediately via SDK onFinalize
+  //    (before any batch flush), so a later like on v2 is never overwritten by v1's flush.
+  telemetryApi.activate("v1", 5);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.slideCallbacks.onTimeUpdate(0.2, 5, true);
+  telemetryApi.slideCallbacks.onTimeUpdate(2.5, 5, true);
+  telemetryApi.slideCallbacks.onTimeUpdate(4.8, 5, true);
+  telemetryApi.activate("v-stalled", 5);
+  telemetryApi.activate("v2", 5);
+  assert.equal(sent.length, 0);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v1");
+
+  const v2LikeSeq = nextShortsAnchorSequence(anchorState);
+  recordShortsAnchorReaction(anchorState, "v2", "like", "none", v2LikeSeq);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v2");
+  await telemetryApi.flush({ keepalive: false });
+  assert.deepEqual(sent, ["v1"]);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v2");
+
+  // 2) Slow-network reaction: tap like on v2, swipe to v3 and watch v3 completely,
+  //    then v2's slow PUT confirms later -> v3 stays the active anchor.
+  const slowLikeSeq = nextShortsAnchorSequence(anchorState);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v3", 5);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.slideCallbacks.onTimeUpdate(0.2, 5, true);
+  telemetryApi.slideCallbacks.onTimeUpdate(2.5, 5, true);
+  telemetryApi.slideCallbacks.onTimeUpdate(4.8, 5, true);
+  telemetryApi.activate("v4", 5);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v3");
+
+  recordShortsAnchorReaction(anchorState, "v2", "like", "none", slowLikeSeq);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v3");
+
+  // 3) Rapid like-then-swipe before PUT confirms: old anchor v3 has 1 skip (v4),
+  //    user taps like on v5 and swipes away immediately (v5's own skip clears v3),
+  //    then v5's PUT confirms -> v5 still becomes anchor.
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v5", 10);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v3");
+  const v5LikeSeq = nextShortsAnchorSequence(anchorState);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v6", 10);
+  assert.equal(readShortsAnchorVideoId(anchorState), undefined);
+  recordShortsAnchorReaction(anchorState, "v5", "like", "none", v5LikeSeq);
+  assert.equal(readShortsAnchorVideoId(anchorState), "v5");
+
+  // 4) Skipping past >= SHORTS_ANCHOR_MAX_CONSECUTIVE_SKIPS clips before PUT returns
+  //    prevents the stale like from resurrecting.
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v7", 10);
+  const v7LikeSeq = nextShortsAnchorSequence(anchorState);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v8", 10);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v9", 10);
+  telemetryApi.slideCallbacks.markPresented();
+  telemetryApi.activate("v10", 10);
+  recordShortsAnchorReaction(anchorState, "v7", "like", "none", v7LikeSeq);
+  assert.equal(readShortsAnchorVideoId(anchorState), undefined);
 });
 
 test("useShortsFeed flushes before recommend fetches and sends after only in recommend mode", async (t) => {

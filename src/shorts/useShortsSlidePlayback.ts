@@ -86,6 +86,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
   telemetryRef.current = telemetry;
 
   const hasStartedPlayingRef = useRef(false);
+  const hasPresentedPlaybackRef = useRef(false);
   const lastObservedMediaTimeRef = useRef<number | null>(null);
   const playbackMotionFrameCountRef = useRef(0);
   const bufferingIndicatorTimerRef = useRef<number | null>(null);
@@ -232,6 +233,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
   const exposePlaybackFailure = useCallback(
     (failure: ShortsPlaybackFailure) => {
       hasStartedPlayingRef.current = false;
+      hasPresentedPlaybackRef.current = false;
       playbackMotionFrameCountRef.current = 0;
       scrubbingRef.current = false;
       setScrubbing(false);
@@ -252,6 +254,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     (mediaTime?: number) => {
       markLoopPresentedRef.current();
       hasStartedPlayingRef.current = true;
+      hasPresentedPlaybackRef.current = true;
       playbackMotionFrameCountRef.current = 0;
       setPlaybackFailure(null);
       setPaused(false);
@@ -446,6 +449,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     if (!isActive) {
       if (usesIOSLoopControl) resetLoopRestartState();
       hasStartedPlayingRef.current = false;
+      hasPresentedPlaybackRef.current = false;
       setPlaybackFailure(null);
       setPaused(false);
       setScrubbing(false);
@@ -649,8 +653,8 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
         }
         return;
       }
-      hasStartedPlayingRef.current = false;
       if (video.ended) return;
+      hasStartedPlayingRef.current = false;
       setPaused(true);
       setIsBuffering(false);
       telemetryRef.current?.onPause();
@@ -665,7 +669,10 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     };
 
     const handleEnded = () => {
-      if (!belongsToSlide() || !hasStartedPlayingRef.current || document.hidden) return;
+      if (!belongsToSlide()) return;
+      const presented = hasPresentedPlaybackRef.current;
+      hasStartedPlayingRef.current = false;
+      if (!presented || document.hidden) return;
       const knownDuration =
         Number.isFinite(video.duration) && video.duration > 0
           ? video.duration
@@ -678,6 +685,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
     const handleLoadStart = () => {
       if (!belongsToSlide() || isPausedByUser()) return;
       hasStartedPlayingRef.current = false;
+      hasPresentedPlaybackRef.current = false;
       setPaused(false);
       setIsBuffering(true);
       needsPriority();
@@ -810,6 +818,7 @@ export function useShortsSlidePlayback(options: ShortsSlidePlaybackOptions) {
 
     resetLoopRestartState();
     hasStartedPlayingRef.current = false;
+    hasPresentedPlaybackRef.current = false;
     playbackMotionFrameCountRef.current = 0;
     setPausedByUser(false);
     setPlaybackFailure(null);

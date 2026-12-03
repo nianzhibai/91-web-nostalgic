@@ -27,22 +27,24 @@ type ReactionWaiter = {
   resolve: (outcome: ShortsReactionOutcome) => void;
 };
 
-type VideoReactionQueueEntry = {
+type VideoReactionQueueEntry<TMeta> = {
   inFlight: boolean;
   confirmed: ShortsReactionSnapshot;
   desired: VideoReaction;
+  desiredMeta: TMeta | undefined;
   current: ShortsReactionSnapshot;
   waiters: ReactionWaiter[];
 };
 
 export type ShortsReactionListener = (snapshot: ShortsReactionSnapshot) => void;
 
-export type ShortsReactionQueueOptions = {
+export type ShortsReactionQueueOptions<TMeta = undefined> = {
   submit: (videoId: string, reaction: VideoReaction) => Promise<VideoReactionResult>;
   onConfirmed?: (
     videoId: string,
     result: VideoReactionResult,
-    previousConfirmed: VideoReaction
+    previousConfirmed: VideoReaction,
+    meta: TMeta | undefined
   ) => void;
 };
 
@@ -63,13 +65,17 @@ function optimisticLikesFor(
  * - Rapid taps update the local snapshot optimistically and coalesce onto the
  *   latest desired reaction instead of issuing concurrent PUT requests that the
  *   server could process out of order.
- * - Stores both `reaction` and confirmed `likes` so slides remounting after
- *   leaving the content window restore consistent counts as well as active state.
- * - Notifies per-video subscribers on settlement/rollback so a slide remounted
- *   while a request was in flight still receives the final authoritative state.
+ * - Captures per-tap metadata (such as feed mode, queue session, and sequence)
+ *   at enqueue time so late confirmations cannot attribute an older tab's tap
+ *   to a newly active mode or overwrite a newer watched anchor.
+ * - Keeps an entry only while requests are in flight; once settled, `onConfirmed`
+ *   writes the authoritative state back to the owning feed queue and the entry is
+ *   evicted so fresh server batches always surface up-to-date counts.
  */
-export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
-  const entries = new Map<string, VideoReactionQueueEntry>();
+export function createShortsReactionQueue<TMeta = undefined>(
+  options: ShortsReactionQueueOptions<TMeta>
+) {
+  const entries = new Map<string, VideoReactionQueueEntry<TMeta>>();
   const listenersByVideo = new Map<string, Set<ShortsReactionListener>>();
 
   function notify(videoId: string, snapshot: ShortsReactionSnapshot) {
@@ -114,7 +120,7 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
   }
 
   function resolveSupersededWaiters(
-    entry: VideoReactionQueueEntry,
+    entry: VideoReactionQueueEntry<TMeta>,
     outcome: ShortsReactionOutcome
   ) {
     while (entry.waiters.length > 1) {
@@ -123,11 +129,12 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
     }
   }
 
-  async function drain(videoId: string, entry: VideoReactionQueueEntry) {
+  async function drain(videoId: string, entry: VideoReactionQueueEntry<TMeta>) {
     entry.inFlight = true;
     try {
       while (true) {
         const target = entry.desired;
+        const targetMeta = entry.desiredMeta;
         let result: VideoReactionResult;
         try {
           result = await options.submit(videoId, target);
@@ -135,6 +142,9 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
           entry.desired = entry.confirmed.reaction;
           entry.current = { ...entry.confirmed };
           const snapshot = { ...entry.confirmed };
+          if (entries.get(videoId) === entry) {
+            entries.delete(videoId);
+          }
           notify(videoId, snapshot);
           const allWaiters = entry.waiters.splice(0);
           for (let i = 0; i < allWaiters.length; i += 1) {
@@ -152,7 +162,7 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
           reaction: result.reaction,
           likes: result.likes,
         };
-        options.onConfirmed?.(videoId, result, previousConfirmed);
+        options.onConfirmed?.(videoId, result, previousConfirmed, targetMeta);
 
         // Only issue another PUT if a newer tap changed `desired` away from the
         // `target` we just submitted (and the server doesn't already hold it).
@@ -175,6 +185,9 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
 
         entry.desired = entry.confirmed.reaction;
         entry.current = { ...entry.confirmed };
+        if (entries.get(videoId) === entry) {
+          entries.delete(videoId);
+        }
         notify(videoId, entry.current);
         const allWaiters = entry.waiters.splice(0);
         for (let i = 0; i < allWaiters.length; i += 1) {
@@ -195,7 +208,8 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
   function enqueue(
     videoId: string,
     nextReaction: VideoReaction,
-    baseline: ShortsReactionSnapshot
+    baseline: ShortsReactionSnapshot,
+    meta?: TMeta
   ): { optimistic: ShortsReactionSnapshot; promise: Promise<ShortsReactionOutcome> } {
     let entry = entries.get(videoId);
     if (!entry) {
@@ -207,6 +221,7 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
         inFlight: false,
         confirmed: normalizedBaseline,
         desired: nextReaction,
+        desiredMeta: meta,
         current: {
           reaction: nextReaction,
           likes: optimisticLikesFor(normalizedBaseline, nextReaction),
@@ -216,6 +231,7 @@ export function createShortsReactionQueue(options: ShortsReactionQueueOptions) {
       entries.set(videoId, entry);
     } else {
       entry.desired = nextReaction;
+      entry.desiredMeta = meta;
       entry.current = {
         reaction: nextReaction,
         likes: optimisticLikesFor(entry.confirmed, nextReaction),

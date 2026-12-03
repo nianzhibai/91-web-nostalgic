@@ -13,6 +13,8 @@ export type ShortsSlideTelemetryCallbacks = PlaybackTelemetryCallbacks;
 export type UseShortsTelemetryOptions = {
   /** Event origin (`"shorts"` by default on the server, or `"detail"` for the video detail page). */
   source?: ShortsWatchEventInput["source"];
+  /** Synchronous callback invoked when the SDK finalizes a watch session into an event. */
+  onFinalize?: (event: Readonly<ShortsWatchEventInput>) => void;
   onEventsFlushed?: (events: readonly ShortsWatchEventInput[]) => void;
   send?: (
     events: ShortsWatchEventInput[],
@@ -36,6 +38,8 @@ export function useShortsTelemetry(options: UseShortsTelemetryOptions = {}) {
   const telemetryRef = useRef<ReturnType<typeof createShortsTelemetry> | null>(null);
   const inFlightRef = useRef<Set<Promise<void>>>(new Set());
   const lastActivatedRef = useRef<{ videoId: string; durationSeconds?: number } | null>(null);
+  const onFinalizeRef = useRef(options.onFinalize);
+  onFinalizeRef.current = options.onFinalize;
   const onEventsFlushedRef = useRef(options.onEventsFlushed);
   onEventsFlushedRef.current = options.onEventsFlushed;
   const sendRef = useRef(options.send);
@@ -45,6 +49,9 @@ export function useShortsTelemetry(options: UseShortsTelemetryOptions = {}) {
     const inFlight = inFlightRef.current;
     const collector = createShortsTelemetry({
       source,
+      onFinalize: (event) => {
+        onFinalizeRef.current?.(event);
+      },
       send: (events, sendOptions) => {
         onEventsFlushedRef.current?.(events);
         const transport = sendRef.current ?? reportShortsEvents;

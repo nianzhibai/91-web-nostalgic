@@ -245,7 +245,8 @@ test("useShortsSlidePlayback prevents stalled skips, ignores manual seek loops, 
   manualSeek.video.currentTime = 0.1;
   manualSeek.video.dispatchEvent(new Event("timeupdate"));
 
-  // 3) Desktop ended (autoAdvance) captures the final tail into complete.
+  // 3) Desktop ended (autoAdvance) captures the final tail into complete even
+  //    when the browser dispatches `pause` with `ended = true` before `ended`.
   const autoEnd = createMockVideo("ended-1", 5);
   activeVideo = autoEnd.video;
   props = { id: "ended-1", usesIOSLoopControl: false, isActive: true };
@@ -254,15 +255,18 @@ test("useShortsSlidePlayback prevents stalled skips, ignores manual seek loops, 
     view.rerender(createElement(Harness));
   });
   autoEnd.video.dispatchEvent(new Event("playing"));
-  for (const sec of [0.2, 1.5, 3.0, 4.3]) {
+  for (const sec of [0.2, 1.5, 3.0, 4.1]) {
     autoEnd.video.currentTime = sec;
     autoEnd.video.dispatchEvent(new Event("timeupdate"));
   }
   autoEnd.video.currentTime = 5;
+  autoEnd.video.paused = true;
   autoEnd.video.ended = true;
+  autoEnd.video.dispatchEvent(new Event("pause"));
   autoEnd.video.dispatchEvent(new Event("ended"));
 
-  // 4) iOS controlled loop (ended -> seeking during loop restart -> rVFC 2 frames at 0.06s) counts loop=1.
+  // 4) iOS controlled loop (pause -> ended -> seeking during loop restart -> rVFC frames at 0.06s)
+  //    credits the tail to 10s even if the last timeupdate was below 80%, and counts loop=1.
   const iosLoop = createMockVideo("ios-1", 10, true);
   activeVideo = iosLoop.video;
   props = { id: "ios-1", usesIOSLoopControl: true, isActive: true };
@@ -273,13 +277,15 @@ test("useShortsSlidePlayback prevents stalled skips, ignores manual seek loops, 
   iosLoop.emitFrame(0.1);
   iosLoop.emitFrame(0.2);
   iosLoop.emitFrame(0.3);
-  iosLoop.video.currentTime = 8.5;
+  iosLoop.video.currentTime = 7.7;
   iosLoop.video.dispatchEvent(new Event("timeupdate"));
-  iosLoop.video.currentTime = 9.5;
-  iosLoop.video.dispatchEvent(new Event("timeupdate"));
+  iosLoop.video.currentTime = 10;
+  iosLoop.video.paused = true;
   iosLoop.video.ended = true;
+  iosLoop.video.dispatchEvent(new Event("pause"));
   iosLoop.video.dispatchEvent(new Event("ended"));
   // Loop watchdog seeks to 0 while loopRestartPendingRef is true.
+  iosLoop.video.paused = false;
   iosLoop.video.ended = false;
   iosLoop.video.seeking = true;
   iosLoop.video.dispatchEvent(new Event("seeking"));

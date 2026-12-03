@@ -1,4 +1,3 @@
-import { ALL_SHORTS_FEED_MODES, clearShortsFeedState } from "../shorts/shortsFeed";
 import { client } from "../client";
 import type { VideoDetail, VideoItem, VideoReaction } from "../types";
 import { subscribeSessionCleanup } from "../lib/sessionCleanup";
@@ -29,12 +28,9 @@ export const {
   prewarmShorts
 } = client.videos;
 
-/**
- * Sets the authenticated account's reaction (`none` | `like` | `dislike`).
- * Wraps the SDK call with an empty deprecated `visitId` so callers stay clean.
- */
+/** Sets the authenticated account's reaction (`none` | `like` | `dislike`). */
 export function setVideoReaction(id: string, reaction: VideoReaction) {
-  return client.videos.setReaction(id, "", reaction);
+  return client.videos.setReaction(id, reaction);
 }
 
 // Library management used by the upload, detail and shorts pages.
@@ -167,9 +163,6 @@ subscribeVideoDeletions((id) => {
 subscribeSessionCleanup(() => {
   prefetchedVideoDetailsByID.clear();
   prefetchedVideoRecommendationsByID.clear();
-  for (const mode of ALL_SHORTS_FEED_MODES) {
-    clearShortsFeedState(mode);
-  }
 });
 
 /**

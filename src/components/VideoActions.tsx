@@ -48,6 +48,19 @@ export function VideoActions({
   const [shareState, setShareState] = useState<
     "idle" | "creating" | "copy-ready" | "copied" | "error"
   >("idle");
+  const videoIdRef = useRef(video.id);
+  videoIdRef.current = video.id;
+  const latestPropsRef = useRef<{
+    counts: VideoReactionCounts;
+    reaction: VideoReaction;
+  }>({
+    counts: { likes: video.likes ?? 0, dislikes: video.dislikes ?? 0 },
+    reaction: initialReaction,
+  });
+  latestPropsRef.current = {
+    counts: { likes: video.likes ?? 0, dislikes: video.dislikes ?? 0 },
+    reaction: initialReaction,
+  };
   const countsRef = useRef<VideoReactionCounts>({
     likes: video.likes ?? 0,
     dislikes: video.dislikes ?? 0,
@@ -119,6 +132,7 @@ export function VideoActions({
   async function handleReaction(selected: SelectableVideoReaction) {
     if (reactionPendingRef.current) return;
 
+    const requestVideoId = video.id;
     const previousReaction = reactionRef.current;
     const nextReaction = nextVideoReaction(previousReaction, selected);
     const previousCounts = countsRef.current;
@@ -137,7 +151,7 @@ export function VideoActions({
 
     try {
       const result = await setVideoReaction(video.id, nextReaction);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || videoIdRef.current !== requestVideoId) return;
       reactionConfirmedRef.current = true;
       reactionRef.current = result.reaction;
       setReaction(result.reaction);
@@ -147,16 +161,26 @@ export function VideoActions({
       });
       onReactionChange?.(result);
     } catch {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || videoIdRef.current !== requestVideoId) return;
       reactionTouchedRef.current = reactionConfirmedRef.current;
-      reactionRef.current = previousReaction;
-      setReaction(previousReaction);
-      applyCounts(previousCounts);
+      // When no local mutation has been confirmed yet, restore from the latest
+      // server props so a background refresh that landed mid-request is kept.
+      const fallbackReaction = reactionConfirmedRef.current
+        ? previousReaction
+        : latestPropsRef.current.reaction;
+      const fallbackCounts = reactionConfirmedRef.current
+        ? previousCounts
+        : latestPropsRef.current.counts;
+      reactionRef.current = fallbackReaction;
+      setReaction(fallbackReaction);
+      applyCounts(fallbackCounts);
       show("操作失败，请稍后重试", "error");
     } finally {
-      reactionPendingRef.current = false;
-      if (mountedRef.current) {
-        setReactionPending(false);
+      if (videoIdRef.current === requestVideoId) {
+        reactionPendingRef.current = false;
+        if (mountedRef.current) {
+          setReactionPending(false);
+        }
       }
     }
   }

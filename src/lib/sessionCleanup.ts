@@ -1,3 +1,5 @@
+import { clearAllShortsFeedStates } from "./shortsFeedModes";
+
 const listeners = new Set<() => void>();
 
 /**
@@ -19,4 +21,8 @@ export function notifySessionCleanup() {
       // One subscriber failing must not prevent other caches from clearing.
     }
   }
+  // Persisted Shorts feed bookmarks live in localStorage across reloads, so
+  // always clear them directly instead of relying on lazy-loaded modules
+  // having subscribed before login or session expiry.
+  clearAllShortsFeedStates();
 }

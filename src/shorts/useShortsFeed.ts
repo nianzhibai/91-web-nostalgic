@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchShortsNext, ShortsFeedExpiredError } from "@/data/videos";
 import { subscribeSessionCleanup } from "@/lib/sessionCleanup";
+import type { VideoReaction } from "@/lib/videoReaction";
 import {
   BATCH_SIZE,
   clearShortsFeedState,
@@ -246,6 +247,24 @@ export function useShortsFeed(
     queueStartOffsetRef.current += removeCount;
   }, []);
 
+  const updateItemReaction = useCallback(
+    (videoId: string, patch: { reaction: VideoReaction; likes: number }) => {
+      setItems((previous) => {
+        let changed = false;
+        const next = previous.map((item) => {
+          if (item.id !== videoId) return item;
+          if (item.reaction === patch.reaction && (item.likes ?? 0) === patch.likes) {
+            return item;
+          }
+          changed = true;
+          return { ...item, reaction: patch.reaction, likes: patch.likes };
+        });
+        return changed ? next : previous;
+      });
+    },
+    []
+  );
+
   // 更换的是队列，播放器和已获音频授权的 media element 继续存活。
   useLayoutEffect(() => {
     if (modeRef.current === mode) return;
@@ -330,5 +349,13 @@ export function useShortsFeed(
     schedulePersistedFeed,
   ]);
 
-  return { items, loading, empty, loadError, loadMore, trimQueueBefore };
+  return {
+    items,
+    loading,
+    empty,
+    loadError,
+    loadMore,
+    trimQueueBefore,
+    updateItemReaction,
+  };
 }

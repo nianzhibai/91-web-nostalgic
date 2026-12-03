@@ -1143,3 +1143,58 @@ test("VideoPlayer forwards real playback to detail telemetry without reporting u
     },
   ]);
 });
+
+test("VideoPlayer credits the final tail segment when pause precedes ended", async () => {
+  const sent: ShortsWatchEventInput[] = [];
+  const collector = createShortsTelemetry({
+    source: "detail",
+    send: (events) => {
+      sent.push(...events);
+    },
+  });
+  const callbacks = {
+    markPresented: () => collector.markPresented(),
+    onTimeUpdate: (time: number, duration?: number, playing?: boolean) =>
+      collector.onTimeUpdate(time, duration, playing),
+    onPause: () => collector.onPause(),
+  };
+
+  collector.activate("detail-end", 5);
+  const view = render(
+    createElement(VideoPlayer, {
+      src: "/sample.mp4",
+      poster: "",
+      title: "Short clip",
+      telemetry: callbacks,
+    })
+  );
+  const video = Artplayer.instances.at(-1)!.video;
+  Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+  Object.defineProperty(video, "duration", { configurable: true, value: 5 });
+  await act(async () => {
+    await video.play();
+    video.currentTime = 0.2;
+    video.dispatchEvent(new Event("playing"));
+    for (const sec of [1.5, 3.0, 4.1]) {
+      video.currentTime = sec;
+      video.dispatchEvent(new Event("timeupdate"));
+    }
+    video.currentTime = 5;
+    Object.defineProperty(video, "paused", { configurable: true, value: true });
+    Object.defineProperty(video, "ended", { configurable: true, value: true });
+    video.dispatchEvent(new Event("pause"));
+    video.dispatchEvent(new Event("ended"));
+  });
+  view.unmount();
+  collector.dispose();
+
+  assert.deepEqual(sent, [
+    {
+      videoId: "detail-end",
+      source: "detail",
+      kind: "complete",
+      watchMs: 4800,
+      durationMs: 5000,
+    },
+  ]);
+});
