@@ -1541,7 +1541,7 @@ function BlacklistTab({
                   <td className="is-actions" data-label="操作">
                     <div className="admin-blacklist-actions">
                       {v.restorePolicy !== "none" ? (
-                        <Tooltip label={sourceDeleteRunning ? "源文件删除任务运行中" : "取消拉黑"}>
+                        <Tooltip label={sourceDeleteRunning ? "源文件删除任务运行中" : undefined}>
                           <button
                             type="button"
                             className="admin-btn"

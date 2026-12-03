@@ -1115,7 +1115,7 @@ export function BackupPage() {
             <Tooltip
               label={
                 resumeHint
-                  ? `检测到未完成上传：${resumeHint.fileName}，重新选择同一文件继续`
+                  ? `重选 ${resumeHint.fileName} 续传`
                   : undefined
               }
             >
@@ -1190,42 +1190,40 @@ export function BackupPage() {
                     key={record.id}
                   >
                     <div className="backup-record__line">
-                      <Tooltip label={expanded ? "收起备份内容" : "展开备份内容"}>
-                        <button
-                          type="button"
-                          className="backup-record__main"
-                          onClick={() => setExpandedBackupId((current) => (
-                            current === record.id ? "" : record.id
-                          ))}
-                          aria-expanded={expanded}
-                        >
-                          <span className="backup-record__icon">
-                            <Archive size={21} />
-                          </span>
-                          <span className="backup-record__body">
-                            <span className="backup-record__name">{record.name}</span>
-                            <span className="backup-record__meta">
-                              <span>{formatBytes(record.size)}</span>
-                              <span>{formatTime(record.createdAt)}</span>
-                              {record.imported && <span className="backup-badge">迁移</span>}
-                              <span className={`backup-verify is-${record.verificationStatus}`}>
-                                {record.verificationStatus === "verified"
-                                  ? "已校验"
-                                  : record.verificationStatus === "invalid"
-                                    ? "校验失败"
-                                    : "待校验"}
-                              </span>
-                              <span className="backup-record__scope-trigger">
-                                {scopeLabels.length} 项备份内容
-                                <ChevronDown size={14} aria-hidden="true" />
-                              </span>
+                      <button
+                        type="button"
+                        className="backup-record__main"
+                        onClick={() => setExpandedBackupId((current) => (
+                          current === record.id ? "" : record.id
+                        ))}
+                        aria-expanded={expanded}
+                      >
+                        <span className="backup-record__icon">
+                          <Archive size={21} />
+                        </span>
+                        <span className="backup-record__body">
+                          <span className="backup-record__name">{record.name}</span>
+                          <span className="backup-record__meta">
+                            <span>{formatBytes(record.size)}</span>
+                            <span>{formatTime(record.createdAt)}</span>
+                            {record.imported && <span className="backup-badge">迁移</span>}
+                            <span className={`backup-verify is-${record.verificationStatus}`}>
+                              {record.verificationStatus === "verified"
+                                ? "已校验"
+                                : record.verificationStatus === "invalid"
+                                  ? "校验失败"
+                                  : "待校验"}
                             </span>
-                            {record.verificationError && (
-                              <span className="backup-record__error">{record.verificationError}</span>
-                            )}
+                            <span className="backup-record__scope-trigger">
+                              {scopeLabels.length} 项备份内容
+                              <ChevronDown size={14} aria-hidden="true" />
+                            </span>
                           </span>
-                        </button>
-                      </Tooltip>
+                          {record.verificationError && (
+                            <span className="backup-record__error">{record.verificationError}</span>
+                          )}
+                        </span>
+                      </button>
                       <div className="backup-record__actions">
                         <a className="admin-btn" href={api.backupDownloadURL(record.id)}>
                           下载

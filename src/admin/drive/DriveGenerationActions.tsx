@@ -3,7 +3,7 @@ import { Tooltip } from "@/components/Tooltip";
 import * as api from "../api";
 
 const GENERATE_LABEL = "生成资源";
-const GENERATE_TOOLTIP = "唤醒当前网盘的资源生成，将失败的指纹、封面与预览任务重新排队";
+const GENERATE_TOOLTIP = "触发生成并重新排队失败任务";
 
 export function DriveGenerationActions({ driveId, onUpdated }: { driveId: string; onUpdated?: () => void }) {
   const { show } = useToast();

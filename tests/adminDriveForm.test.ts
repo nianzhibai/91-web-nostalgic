@@ -820,7 +820,7 @@ test("drive management exposes stop task controls", () => {
   assert.match(apiSource, /stopAllTasks/);
   assert.match(apiSource, /"\/tasks\/stop"/);
   assert.match(drivesPageSource, /停止所有任务/);
-  assert.match(drivesPageSource, /停止所有存储当前的扫描、封面、预览视频和视频指纹生成任务/);
+  assert.match(drivesPageSource, /停止全部扫盘与生成任务/);
   assert.doesNotMatch(drivesPageSource, /停止所有网盘当前的扫描、封面、预览视频和视频指纹生成任务。/);
   assert.doesNotMatch(drivesPageSource, /停止所有网盘任务/);
 });
@@ -1084,7 +1084,7 @@ test("scan-all uses its dedicated endpoint and full-scan busy message", () => {
     /function runScanAllJob\(\)[\s\S]*"\/jobs\/scan-all\/run"/
   );
   assert.doesNotMatch(apiSource, /function runNightlyJob\(/);
-  assert.match(drivesPageSource, /扫描已配置的存储、处理新视频并执行视频去重/);
+  assert.match(drivesPageSource, /扫描全部存储并去重/);
   assert.doesNotMatch(drivesPageSource, /扫描已配置网盘、处理新视频并执行视频去重。/);
   assert.match(drivesPageSource, /当前有全量扫描任务正在进行，请稍后重试/);
   assert.match(drivesPageSource, /resp\.message \|\| MAINTENANCE_BUSY_MESSAGE/);
@@ -1348,7 +1348,7 @@ test("drive cards label fingerprint count as video fingerprint count", () => {
 
 test("drive generation parallelism offers a plain default and explains it in the tooltip", () => {
   assert.match(driveComponentsSource, /\{ value: "0", label: "默认" \}/);
-  assert.match(driveComponentsSource, /<Tooltip label="同时生成资源的视频数；默认按来源类型（云盘 1，本地来源只受全局名额限制），立即生效">/);
+  assert.match(driveComponentsSource, /<Tooltip label="单盘并发生成数（默认：云盘 1，本地不限），立即生效">/);
   assert.doesNotMatch(driveComponentsSource, /LOCAL_GENERATION_KINDS/);
 });
 

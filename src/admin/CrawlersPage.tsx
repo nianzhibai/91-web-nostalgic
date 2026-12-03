@@ -749,7 +749,7 @@ function CrawlerEditorModal({
                         替换脚本文件
                       </button>
                       {form.scriptSourceUrl && (
-                        <Tooltip label={`从 ${form.scriptSourceUrl} 重新拉取脚本`}>
+                        <Tooltip label="重新拉取远程脚本">
                           <button
                             type="button"
                             className="admin-btn"

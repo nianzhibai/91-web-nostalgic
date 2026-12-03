@@ -515,7 +515,7 @@ export function DrivesPage() {
                       {scanningDriveIds[d.id] ? "触发中..." : "开始扫盘"}
                     </button>
                   </Tooltip>
-                  <Tooltip label="停止此网盘当前的扫描、封面、预览视频和视频指纹生成任务。">
+                  <Tooltip label="停止当前网盘的扫盘与生成任务">
                     <button
                       type="button"
                       className="admin-btn"
@@ -625,7 +625,7 @@ export function DrivesPage() {
       <AdminPageActions>
         <div className="admin-page__actions admin-drive-list-actions">
           <div className="admin-task-controls" aria-label="所有网盘任务控制">
-            <Tooltip label={maintenanceBusyText(maintenanceStatus) || "扫描已配置的存储、处理新视频并执行视频去重"}>
+            <Tooltip label={maintenanceBusyText(maintenanceStatus) || "扫描全部存储并去重"}>
               <button
                 type="button"
                 className="admin-btn"
@@ -636,7 +636,7 @@ export function DrivesPage() {
                 {scanAllButtonText(maintenanceStatus, scanningAll)}
               </button>
             </Tooltip>
-            <Tooltip label="停止所有存储当前的扫描、封面、预览视频和视频指纹生成任务">
+            <Tooltip label="停止全部扫盘与生成任务">
               <button
                 type="button"
                 className="admin-btn"

@@ -318,6 +318,7 @@ function DirTreeNode({
   const isRoot = depth === 0;
   const isSelected = id !== "" && selected.has(id);
   const dimmed = ancestorSkipped || isSelected;
+  const visibilityAction = isSelected ? "取消隐藏" : "隐藏目录";
   const visibilityLabel = `${isSelected ? "取消隐藏目录" : "隐藏目录"} ${name}`;
   const showLoading = open && (status === "idle" || status === "loading");
 
@@ -354,7 +355,7 @@ function DirTreeNode({
             </button>
           </Tooltip>
 
-          <Tooltip label={ancestorSkipped ? `${visibilityLabel}（父目录已隐藏）` : visibilityLabel}>
+          <Tooltip label={ancestorSkipped ? `${visibilityAction}（父目录已隐藏）` : visibilityAction}>
             <button
               type="button"
               className={`admin-skipdirs-visibility${isSelected ? " is-hidden" : ""}`}
