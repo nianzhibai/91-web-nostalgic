@@ -6213,6 +6213,77 @@ body.admin-mobile-nav-open {
   width: 72px;
 }
 
+.admin-config-number-field {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  align-content: center;
+  gap: 4px;
+  width: 72px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-config-number-field:not(.is-disabled):hover {
+    border-color: color-mix(in srgb, var(--text-strong) 38%, var(--border-default));
+    background: var(--bg-surface);
+  }
+}
+
+.admin-config-number-field:focus-within {
+  border-color: var(--text-strong);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-strong) 12%, transparent);
+}
+
+.admin-config-number-field.is-invalid {
+  border-color: var(--danger);
+}
+
+.admin-config-number-field.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.admin-config-number-field > input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: normal;
+  text-align: right;
+  outline: none;
+}
+
+.admin-config-number-field > input:disabled {
+  cursor: not-allowed;
+}
+
+.admin-config-number-field__unit {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  line-height: normal;
+  user-select: none;
+}
+
 .admin-config-control--picker > span.is-error {
   color: var(--danger);
   font-size: 11px;

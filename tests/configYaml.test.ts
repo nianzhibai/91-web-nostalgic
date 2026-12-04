@@ -77,6 +77,50 @@ test("search directory matching round-trips through visual edits without changin
   }
 });
 
+test("log max total size defaults to 30 MB and validates integer bounds", () => {
+  assert.equal(DEFAULT_DRAFT.logMaxTotalSizeMB, 30);
+  assert.equal(parseConfig("").draft.logMaxTotalSizeMB, 30);
+  assert.equal(parseConfig("logging: { max_total_size_mb: 30 }").draft.logMaxTotalSizeMB, 30);
+  assert.equal(parseConfig("logging: { max_total_size_mb: 256 }").draft.logMaxTotalSizeMB, 256);
+  assert.equal(parseConfig("logging: { max_total_size_mb: 500 }").draft.logMaxTotalSizeMB, 500);
+  assert.equal(parseConfig("logging: { max_total_size_mb: 0 }").draft.logMaxTotalSizeMB, 30);
+  for (const invalid of [-1, 29, 501, 30.5, '"30"']) {
+    assert.throws(
+      () => parseConfig(`logging:\n  max_total_size_mb: ${invalid}\n`),
+      /logging\.max_total_size_mb 必须是 30-500 之间的整数/
+    );
+  }
+  assert.throws(() => parseConfig("logging: true\n"), /logging 必须是映射对象/);
+  assert.throws(() => parseConfig("logging: []\n"), /logging 必须是映射对象/);
+});
+
+test("log max total size round-trips through visual edits without changing other fields", () => {
+  for (const source of [
+    "# keep\nlogging:\n  level: info\n  # hot reload\n  max_total_size_mb: 30 # MiB\n  retention_days: 14\n",
+    "logging: { level: info, max_total_size_mb: 30 }\n",
+    "logging: { max_total_size_mb: 0 }\n",
+    "logging:\n",
+    "logging: null\n",
+    "preview: { enabled: true }\n",
+    "",
+  ]) {
+    const before = parseConfig(source).draft;
+    const draft = { ...before, logMaxTotalSizeMB: 128 };
+    const fields = changedVisualFields(before, draft);
+    assert.deepEqual([...fields], ["logMaxTotalSizeMB"]);
+    const updated = applyVisualFields(source, draft, fields);
+    assert.deepEqual(parseConfig(updated).draft, draft);
+    assert.equal(configDocument(updated).getIn(["logging", "max_total_size_mb"]), 128);
+    assert.equal(
+      configDocument(updated).getIn(["logging", "retention_days"]),
+      configDocument(source).getIn(["logging", "retention_days"])
+    );
+    if (source.includes("# hot reload")) {
+      assert.equal(updated, source.replace("max_total_size_mb: 30", "max_total_size_mb: 128"));
+    }
+  }
+});
+
 function settingsDraft(overrides: Partial<SettingsDraft> = {}): SettingsDraft {
   return { ...DEFAULT_DRAFT, ...overrides };
 }

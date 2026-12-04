@@ -37,7 +37,9 @@ import { GPUAccelerationSettings } from "./settings/GPUAccelerationSettings";
 import {
   DEFAULT_DRAFT,
   MAX_GENERATION_CONCURRENCY,
+  MAX_LOG_MAX_TOTAL_SIZE_MB,
   MIN_GENERATION_CONCURRENCY,
+  MIN_LOG_MAX_TOTAL_SIZE_MB,
   applyVisualFields,
   changedVisualFields,
   isValidStartTime,
@@ -95,6 +97,20 @@ const NIGHTLY_TIMEZONE_OPTIONS = [
   "America/New_York",
   "America/Los_Angeles",
 ] as const;
+
+function parseLogMaxTotalSizeInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  if (
+    !Number.isInteger(value) ||
+    value < MIN_LOG_MAX_TOTAL_SIZE_MB ||
+    value > MAX_LOG_MAX_TOTAL_SIZE_MB
+  ) {
+    return null;
+  }
+  return value;
+}
 
 const GENERATION_CONCURRENCY_OPTIONS = Array.from(
   { length: MAX_GENERATION_CONCURRENCY - MIN_GENERATION_CONCURRENCY + 1 },
@@ -218,13 +234,58 @@ export function SettingsPage() {
   )?.id ?? "config-automation";
   const telegramSelected = activeTab === "visual" && activeSection === "config-telegram";
   const [sourceError, setSourceError] = useState("");
+  const [logMaxTotalSizeInput, setLogMaxTotalSizeInput] = useState<string | null>(null);
+  const logMaxTotalSizeInputRef = useRef<string | null>(null);
+  const [logMaxTotalSizeInvalid, setLogMaxTotalSizeInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [saveError, setSaveError] = useState("");
 
+  function resetLogMaxTotalSizeInput() {
+    logMaxTotalSizeInputRef.current = null;
+    setLogMaxTotalSizeInput(null);
+    setLogMaxTotalSizeInvalid(false);
+  }
+
+  function handleLogMaxTotalSizeChange(raw: string) {
+    logMaxTotalSizeInputRef.current = raw;
+    setLogMaxTotalSizeInput(raw);
+    const parsed = parseLogMaxTotalSizeInput(raw);
+    if (parsed !== null) {
+      setLogMaxTotalSizeInvalid(false);
+      if (parsed !== draft.logMaxTotalSizeMB) {
+        updateVisualField("logMaxTotalSizeMB", parsed);
+      }
+    } else if (raw.trim() === "") {
+      setLogMaxTotalSizeInvalid(false);
+    }
+  }
+
+  function commitLogMaxTotalSizeInput() {
+    const current = logMaxTotalSizeInputRef.current;
+    if (current === null) return true;
+    if (current.trim() === "") {
+      resetLogMaxTotalSizeInput();
+      return true;
+    }
+    const parsed = parseLogMaxTotalSizeInput(current);
+    if (parsed === null) {
+      setLogMaxTotalSizeInvalid(true);
+      return false;
+    }
+    resetLogMaxTotalSizeInput();
+    if (parsed !== draft.logMaxTotalSizeMB) {
+      updateVisualField("logMaxTotalSizeMB", parsed);
+    }
+    return true;
+  }
+
   function setActiveSection(section: SectionID) {
+    if (section !== "config-other") {
+      resetLogMaxTotalSizeInput();
+    }
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set("section", section.replace("config-", ""));
@@ -253,6 +314,11 @@ export function SettingsPage() {
     Number.isInteger(draft.generationConcurrency) &&
     draft.generationConcurrency >= MIN_GENERATION_CONCURRENCY &&
     draft.generationConcurrency <= MAX_GENERATION_CONCURRENCY;
+  const logMaxTotalSizeValid =
+    !logMaxTotalSizeInvalid &&
+    Number.isInteger(draft.logMaxTotalSizeMB) &&
+    draft.logMaxTotalSizeMB >= MIN_LOG_MAX_TOTAL_SIZE_MB &&
+    draft.logMaxTotalSizeMB <= MAX_LOG_MAX_TOTAL_SIZE_MB;
   const timezoneIsBuiltIn = NIGHTLY_TIMEZONE_OPTIONS.some(
     (timezone) => timezone === draft.nightlyTimezone
   );
@@ -262,7 +328,8 @@ export function SettingsPage() {
     Boolean(sourceError) ||
     !timeValid ||
     !timezoneValid ||
-    !generationConcurrencyValid;
+    !generationConcurrencyValid ||
+    !logMaxTotalSizeValid;
   const statusClass = loading || saving
     ? "is-busy"
     : hasConfigError
@@ -288,6 +355,7 @@ export function SettingsPage() {
     try {
       const next = await api.getConfigYAML();
       if (silent && dirtyRef.current) return;
+      if (silent && logMaxTotalSizeInputRef.current !== null) return;
       try {
         const parsed = parseConfig(next.content);
         const snapshot = { ...next, visual: parsed.draft };
@@ -296,6 +364,7 @@ export function SettingsPage() {
         setWorkingYAML(next.content);
         setSourceTouched(false);
         setSourceError("");
+        resetLogMaxTotalSizeInput();
       } catch (parseError) {
         // Keep an externally damaged file editable. The runtime manager still
         // serves its last known-good snapshot while the source editor repairs
@@ -307,6 +376,7 @@ export function SettingsPage() {
         setWorkingYAML(next.content);
         setSourceTouched(true);
         setSourceError(message);
+        resetLogMaxTotalSizeInput();
         setActiveTab("source");
       }
       setPendingSave(null);
@@ -323,6 +393,7 @@ export function SettingsPage() {
   }, []);
 
   useAdminRouteRevalidation(() => {
+    if (logMaxTotalSizeInputRef.current !== null) return;
     if (!dirty) void load(true);
   });
 
@@ -359,12 +430,14 @@ export function SettingsPage() {
 
   async function prepareSave(event: FormEvent) {
     event.preventDefault();
+    if (!commitLogMaxTotalSizeInput()) return;
     if (
       !loaded ||
       !dirty ||
       !timeValid ||
       !timezoneValid ||
       !generationConcurrencyValid ||
+      !logMaxTotalSizeValid ||
       sourceError ||
       saving
     )
@@ -393,6 +466,7 @@ export function SettingsPage() {
         setWorkingYAML(latest.content);
         setDraft(visual);
         setSourceTouched(false);
+        resetLogMaxTotalSizeInput();
         return;
       }
       setSaveError("");
@@ -431,6 +505,7 @@ export function SettingsPage() {
       setDraft(visual);
       setSourceTouched(false);
       setSourceError("");
+      resetLogMaxTotalSizeInput();
       setPendingSave(null);
       // The status reads "已同步" once saved; only a pending restart needs saying.
       if (response.restartRequired) show("配置已保存，部分字段需重启服务后生效", "info");
@@ -455,6 +530,7 @@ export function SettingsPage() {
   function resetDraft() {
     if (!loaded) return;
     setWorkingYAML(loaded.content);
+    resetLogMaxTotalSizeInput();
     try {
       const parsed = parseConfig(loaded.content);
       setDraft(parsed.draft);
@@ -470,6 +546,9 @@ export function SettingsPage() {
 
   function handleTabChange(nextTab: EditorTab) {
     if (nextTab === activeTab) return;
+    if (nextTab === "source") {
+      resetLogMaxTotalSizeInput();
+    }
     if (nextTab === "visual") {
       try {
         const parsed = parseConfig(workingYAML);
@@ -750,7 +829,7 @@ export function SettingsPage() {
                   index="05"
                   icon={<Settings2 size={16} />}
                   title="其他配置"
-                  description="其他全局功能开关"
+                  description="其他全局配置"
                 >
                   <SettingsRow
                     label="搜索匹配目录"
@@ -772,6 +851,48 @@ export function SettingsPage() {
                       >
                         <span className="toggle-switch__dot" />
                       </button>
+                    </div>
+                  </SettingsRow>
+                  <SettingsRow
+                    label="日志大小上限"
+                    htmlFor="log-max-total-size-mb"
+                    layout="inline"
+                  >
+                    <div className="admin-config-control admin-config-control--picker">
+                      <div
+                        className={`admin-config-number-field${
+                          !logMaxTotalSizeValid ? " is-invalid" : ""
+                        }${controlsDisabled ? " is-disabled" : ""}`}
+                      >
+                        <input
+                          id="log-max-total-size-mb"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={logMaxTotalSizeInput ?? String(draft.logMaxTotalSizeMB)}
+                          disabled={controlsDisabled}
+                          aria-invalid={!logMaxTotalSizeValid}
+                          aria-describedby={!logMaxTotalSizeValid ? "log-max-total-size-mb-hint" : undefined}
+                          onChange={(event) => handleLogMaxTotalSizeChange(event.target.value)}
+                          onBlur={() => {
+                            commitLogMaxTotalSizeInput();
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && !commitLogMaxTotalSizeInput()) {
+                              event.preventDefault();
+                            }
+                          }}
+                        />
+                        <span className="admin-config-number-field__unit" aria-hidden="true">
+                          MB
+                        </span>
+                      </div>
+                      {!logMaxTotalSizeValid && (
+                        <span id="log-max-total-size-mb-hint" className="is-error">
+                          请输入 {MIN_LOG_MAX_TOTAL_SIZE_MB}-{MAX_LOG_MAX_TOTAL_SIZE_MB} 的整数
+                        </span>
+                      )}
                     </div>
                   </SettingsRow>
                 </SettingsSection>
@@ -802,7 +923,7 @@ export function SettingsPage() {
               type="button"
               className="admin-config-actions__button"
               onClick={resetDraft}
-              disabled={controlsDisabled || !dirty}
+              disabled={controlsDisabled || (!dirty && !logMaxTotalSizeInvalid)}
               aria-label="还原更改"
             >
               <RefreshCw size={16} aria-hidden="true" />
@@ -818,6 +939,7 @@ export function SettingsPage() {
                 !timeValid ||
                 !timezoneValid ||
                 !generationConcurrencyValid ||
+                !logMaxTotalSizeValid ||
                 Boolean(sourceError)
               }
               form={activeTab === "source" ? "config-source-form" : "config-visual-form"}

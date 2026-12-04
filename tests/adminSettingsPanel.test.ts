@@ -4,11 +4,34 @@ import test from "node:test";
 import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { act, fireEvent, render } from "./helpers/dom";
+import { ToastProvider } from "../src/components/ToastContext";
 import {
   SettingsRow,
   SettingsSection,
 } from "../src/admin/settings/SettingsSection";
 import { DEFAULT_DRAFT, parseConfig } from "../src/admin/settings/configYaml";
+
+Object.defineProperty(globalThis, "Window", { configurable: true, value: window.Window });
+window.scrollTo = () => {};
+window.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
+const { SettingsPage } = await import("../src/admin/SettingsPage");
+
+async function openSettings(path: string) {
+  let view!: ReturnType<typeof render>;
+  await act(async () => {
+    view = render(
+      createElement(
+        MemoryRouter,
+        { initialEntries: [path] },
+        createElement(ToastProvider, null, createElement(SettingsPage))
+      )
+    );
+  });
+  return view;
+}
 
 const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const layoutSource = readFileSync(
@@ -493,11 +516,89 @@ test("media settings expose the only global preview generation switch", () => {
   assert.match(pageSource, /updateVisualField\("previewEnabled", !draft\.previewEnabled\)/);
 });
 
-test("other settings expose the global search directory matching switch", () => {
+test("other settings expose search directory matching and log max total size", () => {
   assert.match(pageSource, /id: "config-other"/);
   assert.match(pageSource, /activeSection === "config-other"/);
   assert.match(pageSource, /id="search-match-directory-toggle"/);
   assert.match(pageSource, /aria-checked=\{draft\.searchMatchDirectory\}/);
   assert.match(pageSource, /updateVisualField\("searchMatchDirectory", !draft\.searchMatchDirectory\)/);
   assert.match(configYamlSource, /\["searchMatchDirectory", "search", "match_directory"\]/);
+  assert.match(pageSource, /htmlFor="log-max-total-size-mb"/);
+  assert.match(pageSource, /id="log-max-total-size-mb"/);
+  assert.match(pageSource, /admin-config-number-field/);
+  assert.match(configYamlSource, /\["logMaxTotalSizeMB", "logging", "max_total_size_mb"\]/);
+});
+
+test("log max total size rejects invalid input in Chinese and blocks saving until resolved or reset", async (t) => {
+  let configRequests = 0;
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    if (String(input).endsWith("config.yaml")) {
+      configRequests += 1;
+      return new Response(
+        "logging:\n  max_total_size_mb: 30\nsearch:\n  match_directory: false\n",
+        { headers: { ETag: '"v1"' } }
+      );
+    }
+    throw new Error(`Unexpected fetch: ${input}`);
+  });
+
+  const view = await openSettings("/admin/settings?section=other");
+  const sizeInput = () => view.getByLabelText("日志大小上限") as HTMLInputElement;
+  const saveButton = () => view.getByRole("button", { name: "预览并保存配置" }) as HTMLButtonElement;
+  const resetButton = () => view.getByRole("button", { name: "还原更改" }) as HTMLButtonElement;
+  const statusText = () =>
+    view.container.querySelector(".admin-config-actions__status")?.textContent;
+
+  // Dirty another setting first so an invalid number cannot be silently dropped on save.
+  await act(async () => {
+    fireEvent.click(view.getByRole("switch", { name: "搜索匹配目录" }));
+  });
+  assert.equal(statusText(), "有未保存更改");
+  assert.equal(saveButton().disabled, false);
+
+  await act(async () => {
+    fireEvent.change(sizeInput(), { target: { value: "30.5" } });
+    fireEvent.keyDown(sizeInput(), { key: "Enter" });
+    fireEvent.submit(view.container.querySelector("#config-visual-form")!);
+  });
+  assert.ok(view.container.textContent?.includes("请输入 30-500 的整数"));
+  assert.equal(statusText(), "配置有误");
+  assert.equal(saveButton().disabled, true);
+  assert.equal(configRequests, 1);
+  assert.equal(sizeInput().value, "30.5");
+
+  await act(async () => {
+    fireEvent.change(sizeInput(), { target: { value: "501" } });
+    fireEvent.blur(sizeInput());
+    fireEvent.submit(view.container.querySelector("#config-visual-form")!);
+  });
+  assert.ok(view.container.textContent?.includes("请输入 30-500 的整数"));
+  assert.equal(saveButton().disabled, true);
+  assert.equal(configRequests, 1);
+
+  await act(async () => {
+    fireEvent.click(resetButton());
+  });
+  assert.equal(sizeInput().value, "30");
+  assert.equal(statusText(), "已同步");
+  assert.ok(!view.container.textContent?.includes("请输入 30-500 的整数"));
+
+  // A rejected visual draft alone still allows reset and clears when switching to source mode.
+  await act(async () => {
+    fireEvent.change(sizeInput(), { target: { value: "abc" } });
+    fireEvent.blur(sizeInput());
+  });
+  assert.equal(statusText(), "配置有误");
+  assert.equal(resetButton().disabled, false);
+
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "源码编辑" }));
+  });
+  assert.equal(statusText(), "已同步");
+
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "可视化编辑" }));
+  });
+  assert.equal(sizeInput().value, "30");
+  assert.equal(statusText(), "已同步");
 });

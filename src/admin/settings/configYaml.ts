@@ -18,6 +18,7 @@ export type SettingsDraft = TelegramDraft & {
   useGPU: boolean;
   previewEnabled: boolean;
   searchMatchDirectory: boolean;
+  logMaxTotalSizeMB: number;
   nightlyDisabled: boolean;
   nightlyStartTime: string;
   nightlyTimezone: string;
@@ -26,19 +27,25 @@ export type SettingsDraft = TelegramDraft & {
 
 export type VisualField = keyof SettingsDraft;
 
+export const MIN_GENERATION_CONCURRENCY = 1;
+export const MAX_GENERATION_CONCURRENCY = 5;
+// Log size bounds mirror the backend validation in
+// backend/internal/config/config.go (logging.max_total_size_mb); keep in sync.
+export const MIN_LOG_MAX_TOTAL_SIZE_MB = 30;
+export const MAX_LOG_MAX_TOTAL_SIZE_MB = 500;
+export const DEFAULT_LOG_MAX_TOTAL_SIZE_MB = 30;
+
 export const DEFAULT_DRAFT: SettingsDraft = {
   ...TELEGRAM_DEFAULTS,
   useGPU: false,
   previewEnabled: true,
   searchMatchDirectory: false,
+  logMaxTotalSizeMB: DEFAULT_LOG_MAX_TOTAL_SIZE_MB,
   nightlyDisabled: false,
   nightlyStartTime: "01:00",
   nightlyTimezone: "Asia/Shanghai",
   generationConcurrency: 1,
 };
-
-export const MIN_GENERATION_CONCURRENCY = 1;
-export const MAX_GENERATION_CONCURRENCY = 5;
 
 type ParsedMap = YAMLMap<ParsedNode, ParsedNode | null>;
 type ParsedPair = Pair<ParsedNode, ParsedNode | null>;
@@ -160,6 +167,35 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     }
     searchMatchDirectory = configuredMatchDirectory;
   }
+  const loggingNode = document.get("logging", true);
+  if (
+    loggingNode !== undefined &&
+    loggingNode !== null &&
+    !isMap(loggingNode) &&
+    !(isScalar(loggingNode) && loggingNode.value === null)
+  ) {
+    throw new Error("logging 必须是映射对象");
+  }
+  const configuredLogMaxTotalSizeMB = document.getIn(["logging", "max_total_size_mb"]);
+  let logMaxTotalSizeMB = DEFAULT_DRAFT.logMaxTotalSizeMB;
+  if (configuredLogMaxTotalSizeMB !== undefined && configuredLogMaxTotalSizeMB !== null) {
+    // The backend treats 0 as "use the default", so accept it here instead of
+    // reporting a legal config as damaged.
+    if (configuredLogMaxTotalSizeMB === 0) {
+      logMaxTotalSizeMB = DEFAULT_DRAFT.logMaxTotalSizeMB;
+    } else if (
+      typeof configuredLogMaxTotalSizeMB !== "number" ||
+      !Number.isInteger(configuredLogMaxTotalSizeMB) ||
+      configuredLogMaxTotalSizeMB < MIN_LOG_MAX_TOTAL_SIZE_MB ||
+      configuredLogMaxTotalSizeMB > MAX_LOG_MAX_TOTAL_SIZE_MB
+    ) {
+      throw new Error(
+        `logging.max_total_size_mb 必须是 ${MIN_LOG_MAX_TOTAL_SIZE_MB}-${MAX_LOG_MAX_TOTAL_SIZE_MB} 之间的整数`
+      );
+    } else {
+      logMaxTotalSizeMB = configuredLogMaxTotalSizeMB;
+    }
+  }
   const generationNode = document.get("generation", true);
   if (
     generationNode !== undefined &&
@@ -196,6 +232,7 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
     useGPU,
     previewEnabled,
     searchMatchDirectory,
+    logMaxTotalSizeMB,
     nightlyDisabled,
     nightlyStartTime,
     nightlyTimezone,
@@ -537,6 +574,7 @@ const SECTION_FIELDS = [
   ["useGPU", "generation", "use_gpu"],
   ["previewEnabled", "preview", "enabled"],
   ["searchMatchDirectory", "search", "match_directory"],
+  ["logMaxTotalSizeMB", "logging", "max_total_size_mb"],
   ["nightlyDisabled", "nightly", "disabled"],
   ["nightlyStartTime", "nightly", "start_time"],
   ["nightlyTimezone", "nightly", "timezone"],
@@ -579,6 +617,9 @@ export function changedVisualFields(saved: SettingsDraft, draft: SettingsDraft) 
   }
   if (saved.searchMatchDirectory !== draft.searchMatchDirectory) {
     fields.add("searchMatchDirectory");
+  }
+  if (saved.logMaxTotalSizeMB !== draft.logMaxTotalSizeMB) {
+    fields.add("logMaxTotalSizeMB");
   }
   if (saved.nightlyDisabled !== draft.nightlyDisabled) {
     fields.add("nightlyDisabled");
