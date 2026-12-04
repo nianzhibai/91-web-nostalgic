@@ -235,7 +235,7 @@ test("configuration panel keeps the CPA workspace mounted while loading", () => 
   assert.doesNotMatch(pageSource, /if \(loading\) return\s*</);
   assert.match(pageSource, /if \(!loading && \(loadError \|\| !loaded\)\)/);
   assert.match(pageSource, /aria-busy=\{loading\}/);
-  assert.match(pageSource, /const controlsDisabled = loading \|\| saving \|\| loaded === null/);
+  assert.match(pageSource, /const controlsDisabled = loading \|\| preparing \|\| saving \|\| loaded === null/);
   assert.match(pageSource, /loading\s*\? "正在同步"/);
   assert.match(sourceWorkspaceSource, /<Suspense fallback=\{null\}>/);
   assert.doesNotMatch(
@@ -316,11 +316,11 @@ test("configuration panel follows the CLIProxy configuration workspace UI", () =
   assert.doesNotMatch(pageSource, /className="admin-config-tabs"/);
   assert.match(
     pageSource,
-    /aria-pressed=\{activeTab === "visual"\}[\s\S]*?disabled=\{loading \|\| saving \|\| Boolean\(sourceError\)\}/
+    /aria-pressed=\{activeTab === "visual"\}[\s\S]*?disabled=\{loading \|\| preparing \|\| saving \|\| Boolean\(sourceError\)\}/
   );
   assert.match(
     pageSource,
-    /aria-pressed=\{activeTab === "source"\}[\s\S]*?disabled=\{loading \|\| saving\}/
+    /aria-pressed=\{activeTab === "source"\}[\s\S]*?disabled=\{loading \|\| preparing \|\| saving\}/
   );
   assert.doesNotMatch(layoutSource, /isSettingsPage|admin-main--settings/);
   assert.doesNotMatch(adminCss, /admin-main--settings|admin-config-content-width/);
@@ -601,4 +601,57 @@ test("log max total size rejects invalid input in Chinese and blocks saving unti
   });
   assert.equal(sizeInput().value, "30");
   assert.equal(statusText(), "已同步");
+});
+
+test("preparing a config diff locks edits and mode switching without flashing saving", async (t) => {
+  let resolvePrepare!: (response: Response) => void;
+  let configRequests = 0;
+  const initialYAML = "logging:\n  max_total_size_mb: 30\n";
+  t.mock.method(globalThis, "fetch", (input: string) => {
+    if (!String(input).endsWith("config.yaml")) {
+      return Promise.reject(new Error(`Unexpected fetch: ${input}`));
+    }
+    configRequests += 1;
+    if (configRequests === 1) {
+      return Promise.resolve(new Response(initialYAML, { headers: { ETag: '"v1"' } }));
+    }
+    return new Promise<Response>((resolve) => {
+      resolvePrepare = resolve;
+    });
+  });
+
+  const view = await openSettings("/admin/settings?section=other");
+  const sizeInput = () => view.getByLabelText("日志大小上限") as HTMLInputElement;
+  const saveButton = () => view.getByRole("button", { name: "预览并保存配置" }) as HTMLButtonElement;
+  const sourceMode = () => view.getByRole("button", { name: "源码编辑" }) as HTMLButtonElement;
+  const statusTexts = () => [
+    view.container.querySelector(".admin-config-meta__status")?.textContent,
+    view.container.querySelector(".admin-config-actions__status")?.textContent,
+  ];
+
+  await act(async () => {
+    fireEvent.change(sizeInput(), { target: { value: "128" } });
+    fireEvent.blur(sizeInput());
+  });
+  assert.deepEqual(statusTexts(), ["有未保存更改", "有未保存更改"]);
+
+  await act(async () => {
+    fireEvent.click(saveButton());
+  });
+  assert.equal(configRequests, 2);
+  assert.deepEqual(statusTexts(), ["有未保存更改", "有未保存更改"]);
+  assert.equal(sizeInput().disabled, true);
+  assert.equal(saveButton().disabled, true);
+  assert.equal(sourceMode().disabled, true);
+
+  await act(async () => {
+    fireEvent.click(sourceMode());
+  });
+  assert.equal(view.container.querySelector("#config-source-form"), null);
+
+  await act(async () => {
+    resolvePrepare(new Response(initialYAML, { headers: { ETag: '"v1"' } }));
+  });
+  assert.ok(view.getByText("确认变更"));
+  assert.ok(view.baseElement.textContent?.includes("max_total_size_mb: 128"));
 });

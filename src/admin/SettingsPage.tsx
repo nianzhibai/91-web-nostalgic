@@ -239,6 +239,7 @@ export function SettingsPage() {
   const [logMaxTotalSizeInvalid, setLogMaxTotalSizeInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -322,7 +323,7 @@ export function SettingsPage() {
   const timezoneIsBuiltIn = NIGHTLY_TIMEZONE_OPTIONS.some(
     (timezone) => timezone === draft.nightlyTimezone
   );
-  const controlsDisabled = loading || saving || loaded === null;
+  const controlsDisabled = loading || preparing || saving || loaded === null;
   const scheduleControlsDisabled = controlsDisabled || draft.nightlyDisabled;
   const hasConfigError =
     Boolean(sourceError) ||
@@ -439,6 +440,7 @@ export function SettingsPage() {
       !generationConcurrencyValid ||
       !logMaxTotalSizeValid ||
       sourceError ||
+      preparing ||
       saving
     )
       return;
@@ -451,7 +453,7 @@ export function SettingsPage() {
       return;
     }
 
-    setSaving(true);
+    setPreparing(true);
     try {
       const [latest] = await Promise.all([
         api.getConfigYAML(),
@@ -478,12 +480,12 @@ export function SettingsPage() {
     } catch (error) {
       show(error instanceof Error ? error.message : "准备配置差异失败", "error");
     } finally {
-      setSaving(false);
+      setPreparing(false);
     }
   }
 
   async function confirmSave() {
-    if (!pendingSave || !loaded || saving) return;
+    if (!pendingSave || !loaded || preparing || saving) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -528,7 +530,7 @@ export function SettingsPage() {
   }
 
   function resetDraft() {
-    if (!loaded) return;
+    if (!loaded || preparing || saving) return;
     setWorkingYAML(loaded.content);
     resetLogMaxTotalSizeInput();
     try {
@@ -545,7 +547,7 @@ export function SettingsPage() {
   }
 
   function handleTabChange(nextTab: EditorTab) {
-    if (nextTab === activeTab) return;
+    if (nextTab === activeTab || preparing || saving) return;
     if (nextTab === "source") {
       resetLogMaxTotalSizeInput();
     }
@@ -632,7 +634,7 @@ export function SettingsPage() {
               type="button"
               aria-pressed={activeTab === "visual"}
               className={activeTab === "visual" ? "is-active" : ""}
-              disabled={loading || saving || Boolean(sourceError)}
+              disabled={loading || preparing || saving || Boolean(sourceError)}
               onClick={() => handleTabChange("visual")}
             >
               可视化编辑
@@ -641,7 +643,7 @@ export function SettingsPage() {
               type="button"
               aria-pressed={activeTab === "source"}
               className={activeTab === "source" ? "is-active" : ""}
-              disabled={loading || saving}
+              disabled={loading || preparing || saving}
               onClick={() => handleTabChange("source")}
             >
               源码编辑
@@ -945,7 +947,7 @@ export function SettingsPage() {
               form={activeTab === "source" ? "config-source-form" : "config-visual-form"}
               aria-label="预览并保存配置"
             >
-              {saving ? (
+              {preparing || saving ? (
                 <Loader2 size={16} className="admin-spin" aria-hidden="true" />
               ) : (
                 <Check size={16} aria-hidden="true" />
