@@ -90,8 +90,10 @@ test("configuration panel groups typed fields from the real YAML document", () =
   assert.match(pageSource, /<Select[\s\S]*?id="nightly-timezone"[\s\S]*?className="admin-config-select admin-config-select--timezone"/);
   assert.match(pageSource, /label: draft\.nightlyTimezone \|\| "无效时区"/);
   assert.doesNotMatch(pageSource, /北京时间/);
-  assert.match(pageSource, /"Asia\/Shanghai"/);
-  assert.match(pageSource, /America\/Los_Angeles/);
+  assert.match(
+    pageSource,
+    /\{\s*value:\s*"Asia\/Shanghai",\s*label:\s*"Shanghai"\s*\}[\s\S]*?\{\s*value:\s*"America\/New_York",\s*label:\s*"New York"\s*\}[\s\S]*?\{\s*value:\s*"America\/Los_Angeles",\s*label:\s*"Los Angeles"\s*\}[\s\S]*?\{\s*value:\s*"Etc\/UTC",\s*label:\s*"UTC"\s*\}/
+  );
   assert.match(pageSource, /onValueChange=\{\(timezone\) => updateVisualField\("nightlyTimezone", timezone\)\}/);
   assert.doesNotMatch(pageSource, /24 小时制 · HH:mm/);
   assert.doesNotMatch(

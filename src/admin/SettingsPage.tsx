@@ -89,13 +89,13 @@ type SectionID =
   | "config-other";
 
 const NIGHTLY_TIMEZONE_OPTIONS = [
-  "Asia/Shanghai",
-  "Etc/UTC",
-  "Asia/Tokyo",
-  "Asia/Singapore",
-  "Europe/London",
-  "America/New_York",
-  "America/Los_Angeles",
+  { value: "Asia/Shanghai", label: "Shanghai" },
+  { value: "Asia/Tokyo", label: "Tokyo" },
+  { value: "Asia/Singapore", label: "Singapore" },
+  { value: "Europe/London", label: "London" },
+  { value: "America/New_York", label: "New York" },
+  { value: "America/Los_Angeles", label: "Los Angeles" },
+  { value: "Etc/UTC", label: "UTC" },
 ] as const;
 
 function parseLogMaxTotalSizeInput(raw: string): number | null {
@@ -321,7 +321,7 @@ export function SettingsPage() {
     draft.logMaxTotalSizeMB >= MIN_LOG_MAX_TOTAL_SIZE_MB &&
     draft.logMaxTotalSizeMB <= MAX_LOG_MAX_TOTAL_SIZE_MB;
   const timezoneIsBuiltIn = NIGHTLY_TIMEZONE_OPTIONS.some(
-    (timezone) => timezone === draft.nightlyTimezone
+    (option) => option.value === draft.nightlyTimezone
   );
   const controlsDisabled = loading || preparing || saving || loaded === null;
   const scheduleControlsDisabled = controlsDisabled || draft.nightlyDisabled;
@@ -728,7 +728,7 @@ export function SettingsPage() {
                             ...(timezoneIsBuiltIn
                               ? []
                               : [{ value: draft.nightlyTimezone, label: draft.nightlyTimezone || "无效时区" }]),
-                            ...NIGHTLY_TIMEZONE_OPTIONS.map((timezone) => ({ value: timezone, label: timezone })),
+                            ...NIGHTLY_TIMEZONE_OPTIONS,
                           ]}
                         />
                         {!timezoneValid && (
