@@ -2,6 +2,7 @@ import "./helpers/dom";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 import { initializePwaEnvironment } from "../src/lib/pwa";
 import { bindVideoMediaSession } from "../src/lib/mediaSession";
 import { bindPlaybackWakeLock } from "../src/lib/wakeLock";
@@ -44,10 +45,34 @@ test("manifest declares stable id, theme colors, shortcuts and existing relative
     manifest.shortcuts.map((s) => s.url),
     ["/shorts", "/list", "/admin/drives"]
   );
+  assert.ok(existsSync(new URL("../public/app-icon-192-v4.png", import.meta.url)));
   for (const shortcut of manifest.shortcuts) {
-    for (const icon of shortcut.icons ?? []) {
-      assert.ok(!icon.src.startsWith("/"));
-      assert.ok(existsSync(new URL(`../public/${icon.src}`, import.meta.url)));
+    assert.deepEqual(shortcut.icons?.map((icon) => icon.src), ["app-icon-192-v4.png"]);
+  }
+});
+
+test("PWA icons have transparent corners or match the splash background for adaptive launchers", () => {
+  const background = Buffer.from(manifest.background_color.slice(1), "hex");
+  for (const icon of manifest.icons) {
+    const png = readFileSync(new URL(`../public/${icon.src}`, import.meta.url));
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes, icon.src);
+    assert.equal(png[24], 8, "Expected 8-bit PNG channels");
+    const chunks: Buffer[] = [];
+    for (let offset = 8; offset < png.length;) {
+      const length = png.readUInt32BE(offset);
+      if (png.toString("ascii", offset + 4, offset + 8) === "IDAT") {
+        chunks.push(png.subarray(offset + 8, offset + 8 + length));
+      }
+      offset += 12 + length;
+    }
+    // Every PNG filter leaves the first pixel unchanged after the filter byte.
+    const pixels = inflateSync(Buffer.concat(chunks));
+    if (icon.purpose === "maskable") {
+      assert.equal(png[25], 2, "Maskable icons must be opaque RGB");
+      assert.deepEqual(pixels.subarray(1, 4), background, icon.src);
+    } else {
+      assert.equal(png[25], 6, "Standard icons must be RGBA");
+      assert.equal(pixels[4], 0, icon.src);
     }
   }
 });
