@@ -17,9 +17,9 @@ import { useAdminRouteActive } from "./AdminRouteCache";
 import { useAdminResource } from "./useAdminResource";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
 import { Tooltip } from "@/components/Tooltip";
+import { NEW_PASSWORD_PLACEHOLDER, validatePassword } from "@/lib/passwordRules";
 
 type Tab = "users" | "ips";
-const MIN_PASSWORD_LENGTH = 6;
 
 export function UsersPage() {
   const floatingActionPageRef = useAdminFloatingActionSpace<HTMLDivElement>();
@@ -55,14 +55,8 @@ export function UsersPage() {
   const [banPendingId, setBanPendingId] = useState<number | null>(null);
   const [banError, setBanError] = useState("");
   const { show } = useToast();
-  const createPasswordError =
-    createPassword.length > 0 && createPassword.length < MIN_PASSWORD_LENGTH
-      ? `密码至少 ${MIN_PASSWORD_LENGTH} 位`
-      : "";
-  const resetPasswordError =
-    resetPasswordValue.length > 0 && resetPasswordValue.length < MIN_PASSWORD_LENGTH
-      ? `密码至少 ${MIN_PASSWORD_LENGTH} 位`
-      : "";
+  const createPasswordError = validatePassword(createPassword);
+  const resetPasswordError = validatePassword(resetPasswordValue);
 
   async function handleCreate() {
     if (!createUsername.trim() || !createPassword || createPasswordError) return;
@@ -376,6 +370,7 @@ export function UsersPage() {
             <PasswordInput
               id="admin-create-password"
               name="admin-create-password"
+              placeholder={NEW_PASSWORD_PLACEHOLDER}
               autoComplete="new-password"
               value={createPassword}
               onChange={(e) => {
@@ -436,6 +431,7 @@ export function UsersPage() {
             <PasswordInput
               id="admin-reset-password"
               name="admin-reset-password"
+              placeholder={NEW_PASSWORD_PLACEHOLDER}
               autoComplete="new-password"
               value={resetPasswordValue}
               onChange={(e) => {

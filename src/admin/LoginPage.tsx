@@ -6,6 +6,7 @@ import { useAuth } from "./AuthContext";
 import { AuthUnavailable } from "./AuthUnavailable";
 import * as api from "./api";
 import { PasswordInput } from "./PasswordInput";
+import { NEW_PASSWORD_PLACEHOLDER, validatePassword } from "@/lib/passwordRules";
 
 export function LoginPage() {
   const { status, login, refresh } = useAuth();
@@ -17,6 +18,7 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const passwordError = setupRequired ? validatePassword(p) : "";
   const passwordMismatch = setupRequired === true && p2.length > 0 && p !== p2;
 
   useEffect(() => {
@@ -56,6 +58,7 @@ export function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || !u || !p || passwordError) return;
     setErr(null);
     if (setupRequired && p !== p2) {
       setErr("两次输入的密码不一致");
@@ -107,7 +110,16 @@ export function LoginPage() {
               value={p}
               onChange={(e) => setP(e.target.value)}
               autoComplete={setupRequired ? "new-password" : "current-password"}
+              placeholder={setupRequired ? NEW_PASSWORD_PLACEHOLDER : undefined}
+              className={passwordError ? "is-invalid" : undefined}
+              aria-invalid={passwordError ? "true" : undefined}
+              aria-describedby={passwordError ? "admin-login-password-error" : undefined}
             />
+            {passwordError && (
+              <div className="admin-form__error" id="admin-login-password-error">
+                {passwordError}
+              </div>
+            )}
           </div>
           {setupRequired && (
             <div className="admin-form__row">
@@ -131,7 +143,7 @@ export function LoginPage() {
           <button
             className="admin-btn is-primary"
             type="submit"
-            disabled={loading || !u || !p || (setupRequired && (!p2 || passwordMismatch))}
+            disabled={loading || !u || !p || Boolean(passwordError) || (setupRequired && (!p2 || passwordMismatch))}
           >
             {loading
               ? setupRequired
