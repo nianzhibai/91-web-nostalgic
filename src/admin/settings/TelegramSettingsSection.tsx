@@ -66,7 +66,6 @@ type TextField =
   | "telegramConnectionProxy"
   | "telegramAllowedUserIds"
   | "telegramSiteBaseUrl"
-  | "telegramStorageDirectory"
   | "ytdlpProxy";
 
 type Props = {
@@ -233,9 +232,6 @@ export function TelegramSettingsSection({
             })}
           </>)}
           {group("tg-download-title", "下载设置", <>
-            {textRow("telegramStorageDirectory", "视频与会话目录（选填）", {
-              placeholder: "默认使用数据目录下的 telegram/",
-            })}
             {numberRow("telegramDownloadThreads", "单个视频下载并发路数", {
               type: "number",
               min: 1,
