@@ -117,7 +117,6 @@ function AdminLayoutContent() {
   const navigate = useNavigate();
   const { show } = useToast();
   const isLogsPage = location.pathname.startsWith("/admin/logs");
-  const isTelegramPage = location.pathname.startsWith("/admin/telegram");
   const currentPageTitle = getAdminPageTitle(location.pathname);
   const showCurrentPageHeader = shouldShowAdminPageHeader(
     location.pathname,
@@ -474,7 +473,7 @@ function AdminLayoutContent() {
       />
       <main
         ref={mainScrollRef}
-        className={`admin-main${isLogsPage ? " admin-main--logs" : ""}${isTelegramPage ? " admin-main--telegram" : ""}`}
+        className={`admin-main${isLogsPage ? " admin-main--logs" : ""}`}
       >
         {showCurrentPageHeader && (
           <header className="admin-current-page-header">

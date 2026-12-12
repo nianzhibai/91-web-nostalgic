@@ -1,13 +1,7 @@
-.admin-main--telegram {
-  --tg-content-width: 1200px;
-}
-.admin-main--telegram > .admin-current-page-header,
 .admin-page.telegram-page {
   width: 100%;
-  max-width: var(--tg-content-width, 1200px);
+  max-width: 1200px;
   margin-inline: auto;
-}
-.admin-page.telegram-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   /* This workspace follows its content, even inside the full-height route cache. */
