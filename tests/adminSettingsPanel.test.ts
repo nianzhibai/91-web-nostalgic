@@ -5,7 +5,7 @@ import { readAdminSDKSource } from "./helpers/sdkSource.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { act, fireEvent, render } from "./helpers/dom";
+import { act, fireEvent, render, within } from "./helpers/dom";
 import { ToastProvider } from "../src/components/ToastContext";
 import {
   SettingsRow,
@@ -656,4 +656,141 @@ test("preparing a config diff locks edits and mode switching without flashing sa
   });
   assert.ok(view.getByText("确认变更"));
   assert.ok(view.baseElement.textContent?.includes("max_total_size_mb: 128"));
+});
+
+test("yt-dlp settings accept decimal limits and block invalid or fractional entries until fixed or reset", async (t) => {
+  const initialYAML =
+    "telegram:\n  enabled: true\nytdlp:\n  enabled: true\n  max_file_size_bytes: 4294967296\n  max_duration: 14400\n  max_playlist_items: 10\n";
+  let configRequests = 0;
+
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    if (String(input).endsWith("config.yaml")) {
+      configRequests += 1;
+      return new Response(initialYAML, { headers: { ETag: '"v1"' } });
+    }
+    throw new Error(`Unexpected fetch: ${input}`);
+  });
+
+  const view = await openSettings("/admin/settings?section=telegram");
+  const ytdlpSection = view.container.querySelector('[aria-labelledby="tg-ytdlp-title"]') as HTMLElement;
+  assert.ok(ytdlpSection);
+  const fileSizeInput = within(ytdlpSection).getByLabelText("文件上限（GiB）") as HTMLInputElement;
+  const durationInput = within(ytdlpSection).getByLabelText("时长上限（分钟）") as HTMLInputElement;
+  const playlistInput = within(ytdlpSection).getByLabelText("合集展开上限") as HTMLInputElement;
+  const saveButton = () => view.getByRole("button", { name: "预览并保存配置" });
+  const resetButton = () => view.getByRole("button", { name: "还原更改" });
+  const statusText = () =>
+    view.container.querySelector(".admin-config-actions__status")?.textContent;
+
+  // Typing a decimal intermediate ("1.") stays editable and commits 1.5 cleanly.
+  await act(async () => {
+    fireEvent.focus(fileSizeInput);
+    fireEvent.change(fileSizeInput, { target: { value: "1." } });
+  });
+  assert.equal(fileSizeInput.value, "1.");
+
+  await act(async () => {
+    fireEvent.change(fileSizeInput, { target: { value: "1.5" } });
+    fireEvent.blur(fileSizeInput);
+    fireEvent.focus(durationInput);
+    fireEvent.change(durationInput, { target: { value: "1.5" } });
+    fireEvent.blur(durationInput);
+  });
+  assert.equal(fileSizeInput.value, "1.5");
+  assert.equal(durationInput.value, "1.5");
+  assert.equal(statusText(), "有未保存更改");
+
+  // Previewing the diff confirms rounded bytes and seconds are written to YAML.
+  await act(async () => {
+    fireEvent.click(saveButton());
+  });
+  assert.ok(document.body.textContent?.includes(`max_file_size_bytes: ${Math.round(1.5 * 1024 ** 3)}`));
+  assert.ok(document.body.textContent?.includes("max_duration: 90"));
+  await act(async () => {
+    fireEvent.click(within(document.body).getByRole("button", { name: "返回修改" }));
+  });
+
+  // Fractional playlist limit is rejected in Chinese and blocks save until reset.
+  const requestsBeforeInvalid = configRequests;
+  await act(async () => {
+    fireEvent.focus(playlistInput);
+    fireEvent.change(playlistInput, { target: { value: "1.5" } });
+    fireEvent.keyDown(playlistInput, { key: "Enter" });
+    fireEvent.submit(view.container.querySelector("#config-visual-form")!);
+  });
+  assert.ok(ytdlpSection.textContent?.includes("请输入正整数"));
+  assert.equal(statusText(), "配置有误");
+  assert.equal(saveButton().hasAttribute("disabled"), true);
+  assert.equal(configRequests, requestsBeforeInvalid);
+
+  // Reset restores all values and clears the validation error.
+  await act(async () => {
+    fireEvent.click(resetButton());
+  });
+  const resetFileSizeInput = within(ytdlpSection).getByLabelText("文件上限（GiB）") as HTMLInputElement;
+  const resetPlaylistInput = within(ytdlpSection).getByLabelText("合集展开上限") as HTMLInputElement;
+  assert.equal(resetFileSizeInput.value, "4");
+  assert.equal(resetPlaylistInput.value, "10");
+  assert.equal(statusText(), "已同步");
+
+  // Non-numeric text in a decimal limit field also blocks saving cleanly without writing NaN/null.
+  await act(async () => {
+    fireEvent.focus(resetFileSizeInput);
+    fireEvent.change(resetFileSizeInput, { target: { value: "abc" } });
+    fireEvent.blur(resetFileSizeInput);
+  });
+  assert.ok(ytdlpSection.textContent?.includes("请输入有效数字"));
+  assert.equal(statusText(), "配置有误");
+  assert.equal(saveButton().hasAttribute("disabled"), true);
+  assert.equal(resetButton().hasAttribute("disabled"), false);
+});
+
+test("yt-dlp limit fields clamp out-of-range entries to the backend bounds", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    if (String(input).endsWith("config.yaml")) {
+      return new Response("telegram:\n  enabled: true\nytdlp:\n  enabled: true\n", { headers: { ETag: '"v1"' } });
+    }
+    throw new Error(`Unexpected fetch: ${input}`);
+  });
+
+  const view = await openSettings("/admin/settings?section=telegram");
+  const ytdlpSection = view.container.querySelector('[aria-labelledby="tg-ytdlp-title"]') as HTMLElement;
+  const field = (label: string) => within(ytdlpSection).getByLabelText(label) as HTMLInputElement;
+  async function enter(label: string, value: string) {
+    const input = field(label);
+    await act(async () => {
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+    });
+  }
+
+  for (const name of ["启用 Telegram", "启用 yt-dlp", "使用原站封面"]) {
+    const control = view.getByRole("switch", { name });
+    assert.ok(control.closest(".admin-config-row--inline"));
+    assert.equal(view.getByLabelText(name), control);
+  }
+  fireEvent.click(view.getByText("启用 yt-dlp"));
+  fireEvent.click(view.getByRole("switch", { name: "使用原站封面" }));
+  await enter("时长上限（分钟）", "0.5");
+  assert.equal(field("时长上限（分钟）").value, "1");
+  await enter("时长上限（分钟）", "2000");
+  assert.equal(field("时长上限（分钟）").value, "1440");
+  await enter("文件上限（GiB）", "0");
+  assert.equal(field("文件上限（GiB）").value, "0.01");
+  await enter("文件上限（GiB）", "20");
+  assert.equal(field("文件上限（GiB）").value, "16");
+  await enter("合集展开上限", "80");
+  assert.equal(field("合集展开上限").value, "50");
+  assert.equal(ytdlpSection.textContent?.includes("请输入"), false);
+
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "预览并保存配置" }));
+  });
+  const diff = document.body.textContent ?? "";
+  assert.ok(diff.includes("enabled: false"));
+  assert.ok(diff.includes("use_source_thumbnail: false"));
+  assert.ok(diff.includes("max_duration: 86400"));
+  assert.ok(diff.includes(`max_file_size_bytes: ${16 * 1024 ** 3}`));
+  assert.ok(diff.includes("max_playlist_items: 50"));
 });

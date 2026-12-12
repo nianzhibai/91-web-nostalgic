@@ -24,8 +24,18 @@ export function importStageLabel(job: {
 }): string {
   if (job.cancelRequested) return "正在取消";
   if (job.state === "queued" && job.stage === "retry_wait") return "等待重试";
+  if (job.state === "completed" && job.stage === "duplicate") return "已存在";
+  if (job.state === "canceled" && job.stage === "deduped") return "重复链接";
   if (job.state === "downloading")
-    return "正在从 TG 获取";
+    return (
+      (
+        {
+          ytdlp_extracting: "正在解析链接",
+          ytdlp_downloading: "正在下载外链",
+          ytdlp_remuxing: "正在合并封装",
+        } as Record<string, string>
+      )[job.stage] ?? "正在从 TG 获取"
+    );
   return (
     (
       {

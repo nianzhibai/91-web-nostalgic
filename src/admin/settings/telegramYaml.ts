@@ -1,5 +1,6 @@
-import { isMap, isScalar, type Document } from "yaml";
+import type { Document } from "yaml";
 import { parseTelegramUserIDs } from "../telegram/config";
+import { readSectionDraft } from "./sectionYaml";
 
 export const TELEGRAM_DEFAULTS = {
   telegramEnabled: false,
@@ -44,36 +45,16 @@ export const TELEGRAM_FIELDS = Object.keys(
 ) as TelegramField[];
 
 export function telegramDraftFromDocument(document: Document): TelegramDraft {
-  const section = document.get("telegram", true);
-  if (
-    section != null &&
-    !isMap(section) &&
-    !(isScalar(section) && section.value === null)
-  ) {
-    throw new Error("telegram 必须是映射对象");
-  }
-  const draft = { ...TELEGRAM_DEFAULTS };
-  const values = section == null ? undefined : document.toJS()?.telegram;
-  for (const field of TELEGRAM_FIELDS) {
-    const key = TELEGRAM_YAML_KEYS[field];
-    const node = document.getIn(["telegram", key], true);
-    if (node == null || (isScalar(node) && node.value === null)) continue;
-    const value = values?.[key];
-    if (field === "telegramAllowedUserIds") {
-      if (
-        !Array.isArray(value) ||
-        value.some((id) => !Number.isSafeInteger(id) || id <= 0)
-      ) {
-        throw new Error("telegram.allowed_user_ids 必须是正整数 ID 列表");
-      }
-      draft[field] = [...new Set(value)].join(", ");
-    } else if (typeof value !== typeof draft[field]) {
-      throw new Error(`telegram.${key} 类型无效`);
-    } else {
-      Object.assign(draft, { [field]: value });
+  return readSectionDraft(document, "telegram", TELEGRAM_DEFAULTS, TELEGRAM_YAML_KEYS, (field, value) => {
+    if (field !== "telegramAllowedUserIds") return undefined;
+    if (
+      !Array.isArray(value) ||
+      value.some((id) => !Number.isSafeInteger(id) || id <= 0)
+    ) {
+      throw new Error("telegram.allowed_user_ids 必须是正整数 ID 列表");
     }
-  }
-  return draft;
+    return [...new Set(value)].join(", ");
+  });
 }
 
 export function telegramFieldValue(draft: TelegramDraft, field: TelegramField) {

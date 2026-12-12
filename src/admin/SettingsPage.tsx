@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { TelegramIcon } from "@/components/icons/TelegramIcon";
 import { useSearchParams } from "react-router";
-import { TelegramSettingsSection } from "./settings/TelegramSettingsSection";
+import { TelegramSettingsSection, useYTDLPLimitInputs } from "./settings/TelegramSettingsSection";
 import { FrontendSettingsSection } from "./settings/FrontendSettingsSection";
 import "@/styles/frontend-settings.css";
 import * as api from "./api";
@@ -234,6 +234,7 @@ export function SettingsPage() {
   )?.id ?? "config-automation";
   const telegramSelected = activeTab === "visual" && activeSection === "config-telegram";
   const [sourceError, setSourceError] = useState("");
+  const ytdlpLimits = useYTDLPLimitInputs();
   const [logMaxTotalSizeInput, setLogMaxTotalSizeInput] = useState<string | null>(null);
   const logMaxTotalSizeInputRef = useRef<string | null>(null);
   const [logMaxTotalSizeInvalid, setLogMaxTotalSizeInvalid] = useState(false);
@@ -248,6 +249,11 @@ export function SettingsPage() {
     logMaxTotalSizeInputRef.current = null;
     setLogMaxTotalSizeInput(null);
     setLogMaxTotalSizeInvalid(false);
+  }
+
+  function resetNumberInputs() {
+    resetLogMaxTotalSizeInput();
+    ytdlpLimits.reset();
   }
 
   function handleLogMaxTotalSizeChange(raw: string) {
@@ -306,7 +312,7 @@ export function SettingsPage() {
   );
   const dirty =
     loaded !== null &&
-    (sourceTouched ? workingYAML !== loaded.content : visualDirtyFields.size > 0);
+    (ytdlpLimits.hasError || (sourceTouched ? workingYAML !== loaded.content : visualDirtyFields.size > 0));
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const timeValid = isValidStartTime(draft.nightlyStartTime);
@@ -327,6 +333,7 @@ export function SettingsPage() {
   const scheduleControlsDisabled = controlsDisabled || draft.nightlyDisabled;
   const hasConfigError =
     Boolean(sourceError) ||
+    ytdlpLimits.hasError ||
     !timeValid ||
     !timezoneValid ||
     !generationConcurrencyValid ||
@@ -365,7 +372,7 @@ export function SettingsPage() {
         setWorkingYAML(next.content);
         setSourceTouched(false);
         setSourceError("");
-        resetLogMaxTotalSizeInput();
+        resetNumberInputs();
       } catch (parseError) {
         // Keep an externally damaged file editable. The runtime manager still
         // serves its last known-good snapshot while the source editor repairs
@@ -377,7 +384,7 @@ export function SettingsPage() {
         setWorkingYAML(next.content);
         setSourceTouched(true);
         setSourceError(message);
-        resetLogMaxTotalSizeInput();
+        resetNumberInputs();
         setActiveTab("source");
       }
       setPendingSave(null);
@@ -435,11 +442,7 @@ export function SettingsPage() {
     if (
       !loaded ||
       !dirty ||
-      !timeValid ||
-      !timezoneValid ||
-      !generationConcurrencyValid ||
-      !logMaxTotalSizeValid ||
-      sourceError ||
+      hasConfigError ||
       preparing ||
       saving
     )
@@ -468,7 +471,7 @@ export function SettingsPage() {
         setWorkingYAML(latest.content);
         setDraft(visual);
         setSourceTouched(false);
-        resetLogMaxTotalSizeInput();
+        resetNumberInputs();
         return;
       }
       setSaveError("");
@@ -507,7 +510,7 @@ export function SettingsPage() {
       setDraft(visual);
       setSourceTouched(false);
       setSourceError("");
-      resetLogMaxTotalSizeInput();
+      resetNumberInputs();
       setPendingSave(null);
       // The status reads "已同步" once saved; only a pending restart needs saying.
       if (response.restartRequired) show("配置已保存，部分字段需重启服务后生效", "info");
@@ -532,7 +535,7 @@ export function SettingsPage() {
   function resetDraft() {
     if (!loaded || preparing || saving) return;
     setWorkingYAML(loaded.content);
-    resetLogMaxTotalSizeInput();
+    resetNumberInputs();
     try {
       const parsed = parseConfig(loaded.content);
       setDraft(parsed.draft);
@@ -549,7 +552,7 @@ export function SettingsPage() {
   function handleTabChange(nextTab: EditorTab) {
     if (nextTab === activeTab || preparing || saving) return;
     if (nextTab === "source") {
-      resetLogMaxTotalSizeInput();
+      resetNumberInputs();
     }
     if (nextTab === "visual") {
       try {
@@ -824,7 +827,13 @@ export function SettingsPage() {
               {activeSection === "config-frontend" && (
                 <FrontendSettingsSection />
               )}
-              <TelegramSettingsSection active={telegramSelected} disabled={controlsDisabled} draft={draft} onChange={updateVisualField} />
+              <TelegramSettingsSection
+                active={telegramSelected}
+                disabled={controlsDisabled}
+                draft={draft}
+                limits={ytdlpLimits}
+                onChange={updateVisualField}
+              />
               {activeSection === "config-other" && (
                 <SettingsSection
                   id="config-other"
@@ -935,15 +944,7 @@ export function SettingsPage() {
             <button
               type="submit"
               className="admin-config-actions__button"
-              disabled={
-                controlsDisabled ||
-                !dirty ||
-                !timeValid ||
-                !timezoneValid ||
-                !generationConcurrencyValid ||
-                !logMaxTotalSizeValid ||
-                Boolean(sourceError)
-              }
+              disabled={controlsDisabled || !dirty || hasConfigError}
               form={activeTab === "source" ? "config-source-form" : "config-visual-form"}
               aria-label="预览并保存配置"
             >

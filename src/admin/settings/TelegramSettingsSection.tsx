@@ -1,12 +1,70 @@
+import { useState } from "react";
+import { Select } from "@/components/Select";
 import { TelegramIcon } from "@/components/icons/TelegramIcon";
-import { SettingsSection } from "./SettingsSection";
+import { SettingsRow, SettingsSection } from "./SettingsSection";
 import type { SettingsDraft, VisualField } from "./configYaml";
+import { YTDLP_BOUNDS } from "./ytdlpYaml";
 import "@/styles/telegram.css";
+
+const HEIGHT_OPTIONS = [0, 720, 1080, 1440, 2160].map((height) => ({
+  value: String(height),
+  label: height === 0 ? "不限" : height === 2160 ? "2160p（4K）" : `${height}p`,
+}));
+const concurrency = YTDLP_BOUNDS.ytdlpConcurrency;
+const CONCURRENCY_OPTIONS = Array.from(
+  { length: concurrency.max - concurrency.min + 1 },
+  (_, i) => ({ value: String(concurrency.min + i), label: `${concurrency.min + i} 个任务` }),
+);
+
+const LIMITS = [
+  { field: "ytdlpMaxFileSizeBytes", label: "文件上限（GiB）", scale: 1024 ** 3 },
+  { field: "ytdlpMaxDurationSeconds", label: "时长上限（分钟）", scale: 60 },
+  { field: "ytdlpMaxPlaylistItems", label: "合集展开上限", scale: 1 },
+] as const;
+type Limit = (typeof LIMITS)[number];
+type LimitField = Limit["field"];
+
+function parseLimit({ field, scale }: Limit, text: string) {
+  const pattern = scale === 1 ? /^\d+$/ : /^(?:\d+\.?\d*|\.\d+)$/;
+  const value = Number(text);
+  if (!pattern.test(text.trim()) || !Number.isFinite(value)) return null;
+  const { min, max } = YTDLP_BOUNDS[field];
+  // Like the Telegram size control, use 0.01 GiB as the smallest visual limit.
+  const lowerBound = field === "ytdlpMaxFileSizeBytes" ? Math.round(0.01 * scale) : min;
+  return Math.max(lowerBound, Math.min(max, Math.round(value * scale)));
+}
+
+// Keep intermediate text (e.g. "1.") editable without putting it in config.yaml.
+export function useYTDLPLimitInputs() {
+  const [entries, setEntries] = useState<Partial<Record<LimitField, string>>>({});
+  function invalid(limit: Limit) {
+    const text = entries[limit.field];
+    return text !== undefined && parseLimit(limit, text) === null;
+  }
+  return {
+    entries,
+    invalid,
+    hasError: LIMITS.some(invalid),
+    reset: () => setEntries({}),
+    set(field: LimitField, text: string) {
+      setEntries((previous) => ({ ...previous, [field]: text }));
+    },
+    blur(limit: Limit) {
+      if (invalid(limit)) return;
+      setEntries((previous) => {
+        const next = { ...previous };
+        delete next[limit.field];
+        return next;
+      });
+    },
+  };
+}
 
 type Props = {
   active: boolean;
   disabled: boolean;
   draft: SettingsDraft;
+  limits: ReturnType<typeof useYTDLPLimitInputs>;
   onChange: <Field extends VisualField>(
     field: Field,
     value: SettingsDraft[Field],
@@ -17,8 +75,33 @@ export function TelegramSettingsSection({
   active,
   disabled,
   draft,
+  limits,
   onChange,
 }: Props) {
+  const height = String(draft.ytdlpMaxHeight);
+  const heights = HEIGHT_OPTIONS.some((option) => option.value === height)
+    ? HEIGHT_OPTIONS
+    : [...HEIGHT_OPTIONS, { value: height, label: `${height}p` }];
+
+  function switchRow(field: "telegramEnabled" | "ytdlpEnabled" | "ytdlpUseSourceThumbnail", label: string) {
+    return (
+      <SettingsRow label={label} htmlFor={field} layout="inline">
+        <div className="admin-config-control admin-config-control--switch">
+          <button
+            id={field}
+            type="button"
+            className={`toggle-switch ${draft[field] ? "is-on" : ""}`}
+            role="switch"
+            aria-checked={draft[field]}
+            onClick={() => onChange(field, !draft[field])}
+          >
+            <span className="toggle-switch__dot" />
+          </button>
+        </div>
+      </SettingsRow>
+    );
+  }
+
   return (
     <div className="admin-telegram-settings" hidden={!active}>
       <SettingsSection
@@ -29,29 +112,8 @@ export function TelegramSettingsSection({
         description="管理机器人连接与视频接收"
       >
         <fieldset disabled={disabled || !active}>
-          <div className="tg-enable-row">
-            <div>
-              <label
-                id="telegram-enabled-label"
-                htmlFor="telegram-enabled-toggle"
-              >
-                启用 Telegram
-              </label>
-            </div>
-            <button
-              id="telegram-enabled-toggle"
-              type="button"
-              className={`toggle-switch ${draft.telegramEnabled ? "is-on" : ""}`}
-              role="switch"
-              aria-checked={draft.telegramEnabled}
-              aria-labelledby="telegram-enabled-label"
-              disabled={disabled || !active}
-              onClick={() =>
-                onChange("telegramEnabled", !draft.telegramEnabled)
-              }
-            >
-              <span className="toggle-switch__dot" />
-            </button>
+          <div className="tg-switch-rows">
+            {switchRow("telegramEnabled", "启用 Telegram")}
           </div>
           <section
             className="tg-setting-group"
@@ -213,6 +275,76 @@ export function TelegramSettingsSection({
                   }
                 />
               </label>
+            </div>
+          </section>
+          <section className="tg-setting-group" aria-labelledby="tg-ytdlp-title">
+            <h3 id="tg-ytdlp-title">外链解析</h3>
+            <div className="tg-switch-rows">
+              {switchRow("ytdlpEnabled", "启用 yt-dlp")}
+              {switchRow("ytdlpUseSourceThumbnail", "使用原站封面")}
+            </div>
+            <div className="tg-fields tg-fields--thirds">
+              <div className="tg-field">
+                <label htmlFor="ytdlp-height">最高分辨率</label>
+                <Select
+                  id="ytdlp-height"
+                  options={heights}
+                  value={height}
+                  disabled={disabled || !active}
+                  onValueChange={(value) => onChange("ytdlpMaxHeight", Number(value))}
+                />
+              </div>
+              <div className="tg-field">
+                <label htmlFor="ytdlp-concurrency">同时下载</label>
+                <Select
+                  id="ytdlp-concurrency"
+                  options={CONCURRENCY_OPTIONS}
+                  value={String(draft.ytdlpConcurrency)}
+                  disabled={disabled || !active}
+                  onValueChange={(value) => onChange("ytdlpConcurrency", Number(value))}
+                />
+              </div>
+              <label>
+                下载代理
+                <input
+                  value={draft.ytdlpProxy}
+                  onChange={(event) => onChange("ytdlpProxy", event.target.value)}
+                  placeholder="留空直连"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              {LIMITS.map((limit) => {
+                const { field, label, scale } = limit;
+                const invalid = limits.invalid(limit);
+                const integer = scale === 1;
+                return (
+                  <div key={field} className="tg-field">
+                    <label htmlFor={field}>{label}</label>
+                    <input
+                      id={field}
+                      type="text"
+                      inputMode={integer ? "numeric" : "decimal"}
+                      autoComplete="off"
+                      value={limits.entries[field] ?? Number((draft[field] / scale).toFixed(3))}
+                      aria-invalid={invalid}
+                      aria-describedby={invalid ? `${field}-error` : undefined}
+                      onChange={(event) => {
+                        const text = event.target.value;
+                        limits.set(field, text);
+                        const value = parseLimit(limit, text);
+                        if (value !== null && value !== draft[field]) onChange(field, value);
+                      }}
+                      onBlur={() => limits.blur(limit)}
+                    />
+                    {invalid && (
+                      <span id={`${field}-error`} className="admin-form__error">
+                        {integer ? "请输入正整数" : "请输入有效数字"}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         </fieldset>
