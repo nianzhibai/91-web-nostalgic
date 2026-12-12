@@ -94,17 +94,69 @@
 .admin-telegram-settings {
   min-width: 0;
 }
-.tg-switch-rows {
+/* Every Telegram setting is a settings-row card, up to three per line. */
+.tg-config-grid {
   display: grid;
-  /* Match the three field columns when there is room for each switch label. */
-  grid-template-columns: repeat(auto-fill, minmax(max(200px, 30%), 1fr));
-  gap: var(--space-4) var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, 30%), 1fr));
+  gap: 16px;
 }
-fieldset > .tg-switch-rows {
-  margin-bottom: var(--space-5);
+fieldset > .tg-config-grid {
+  margin-bottom: 24px;
 }
-.tg-setting-group .tg-switch-rows {
-  margin-top: var(--space-4);
+.tg-setting-group .tg-config-grid {
+  margin-top: 16px;
+}
+/* Free-form values stack the label above a full-width input. */
+.tg-config-grid > .admin-config-row:not(.admin-config-row--inline) {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 10px;
+}
+.tg-config-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  /* A wide filled bar reads as a colour block; keep the card's own surface. */
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.tg-config-input::placeholder {
+  color: var(--text-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tg-config-input:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--text-strong) 38%, var(--border-default));
+  }
+}
+.tg-config-input:focus-visible {
+  border-color: var(--text-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-strong) 12%, transparent);
+}
+.tg-config-number > input {
+  appearance: textfield;
+}
+.tg-config-number > input::-webkit-inner-spin-button,
+.tg-config-number > input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+/* Fits the widest option ("2160p") beside the chevron. */
+.tg-config-select--height {
+  width: 88px;
+}
+.admin-telegram-settings fieldset:disabled :is(.tg-config-input, .admin-config-number-field) {
+  cursor: not-allowed;
+  opacity: 0.58;
 }
 .tg-setting-group {
   border-top: 1px solid var(--border-default);
@@ -503,17 +555,13 @@ fieldset > .tg-switch-rows {
     gap: var(--space-2);
     padding-inline: var(--space-3);
   }
-  .tg-fields,
-  .tg-switch-rows {
+  .tg-fields {
     grid-template-columns: 1fr;
     gap: 16px;
   }
-  .tg-field--single-line {
-    container-type: inline-size;
-  }
-  .tg-field--single-line > span {
-    font-size: min(13px, 4cqi);
-    white-space: nowrap;
+  .tg-config-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
   .tg-job {
     grid-template-columns: minmax(0, 1fr);
