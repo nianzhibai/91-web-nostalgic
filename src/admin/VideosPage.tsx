@@ -301,6 +301,23 @@ function VideoSourceNavigation({
   onOpenBlacklist: () => void;
   onOpenView: (view: "merged" | "reviews") => void;
 }) {
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  function selectSourceTab(tab: HTMLButtonElement, key: AdminVideosSourceKey) {
+    const tabs = tabsRef.current;
+    if (tabs && tabs.scrollWidth > tabs.clientWidth) {
+      const tabsRect = tabs.getBoundingClientRect();
+      const tabRect = tab.getBoundingClientRect();
+      const tabsCenter = tabsRect.left + tabsRect.width / 2;
+      const tabCenter = tabRect.left + tabRect.width / 2;
+      tabs.scrollBy({
+        left: tabCenter - tabsCenter,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    }
+    onSelectSource(key);
+  }
+
   const sourceItems: Array<{
     key: AdminVideosSourceKey;
     label: string;
@@ -342,7 +359,7 @@ function VideoSourceNavigation({
 
   return (
     <div className="admin-video-source-nav">
-      <div className="admin-video-source-tabs" role="group" aria-label="视频来源筛选">
+      <div ref={tabsRef} className="admin-video-source-tabs" role="group" aria-label="视频来源筛选">
         {sourceItems.map((source) => {
           const selected = activeView === "current" && activeSourceKey === source.key;
           return (
@@ -351,7 +368,7 @@ function VideoSourceNavigation({
                 type="button"
                 aria-pressed={selected}
                 className={`admin-video-source-tab${selected ? " is-active" : ""}`}
-                onClick={() => onSelectSource(source.key)}
+                onClick={(event) => selectSourceTab(event.currentTarget, source.key)}
               >
                 <VideoSourceNavigationIcon
                   drive={source.drive}
