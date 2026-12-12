@@ -1,8 +1,8 @@
-// Rebuild home-screen icons from the original logo without redrawing it.
+// Rebuild the v4 favicon, shortcut and Apple touch assets.
 // Run `node scripts/generate-app-icons.mjs`; ffmpeg must be installed.
-// Keep "any" and "maskable" icons as separate images: Chrome's shortcut and
-// WebAPK paths apply different adaptive scaling when the same image is reused
-// as "maskable", while a dedicated safe-zone asset avoids cropping on Android.
+// For the installed PWA, run 91-web's generator (1620778) in a temporary copy
+// with this project's public/icon.png and public/manifest.webmanifest.
+// Copy back only public/app-icon-*-v5.png so the other icons stay unchanged.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
