@@ -85,10 +85,10 @@ const levelOptions: Array<{
 
 const statusOptions = [
   { value: "", label: "ALL" },
-  { value: "2xx", label: "2xx" },
-  { value: "3xx", label: "3xx" },
-  { value: "4xx", label: "4xx" },
-  { value: "5xx", label: "5xx" },
+  { value: "2xx", label: "200" },
+  { value: "3xx", label: "300" },
+  { value: "4xx", label: "400" },
+  { value: "5xx", label: "500" },
 ] as const;
 
 const methodOptions: Array<{
