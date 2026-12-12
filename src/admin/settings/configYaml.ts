@@ -3,6 +3,10 @@ import {
  telegramDraftFromDocument, telegramFieldValue, type TelegramDraft,
 } from "./telegramYaml";
 import {
+  YTDLP_DEFAULTS, YTDLP_FIELDS, YTDLP_YAML_KEYS,
+  ytdlpDraftFromDocument, type YTDLPDraft,
+} from "./ytdlpYaml";
+import {
   Scalar,
   isMap,
   isScalar,
@@ -14,7 +18,7 @@ import {
   type YAMLMap,
 } from "yaml";
 
-export type SettingsDraft = TelegramDraft & {
+export type SettingsDraft = TelegramDraft & YTDLPDraft & {
   useGPU: boolean;
   previewEnabled: boolean;
   searchMatchDirectory: boolean;
@@ -37,6 +41,7 @@ export const DEFAULT_LOG_MAX_TOTAL_SIZE_MB = 30;
 
 export const DEFAULT_DRAFT: SettingsDraft = {
   ...TELEGRAM_DEFAULTS,
+  ...YTDLP_DEFAULTS,
   useGPU: false,
   previewEnabled: true,
   searchMatchDirectory: false,
@@ -229,6 +234,7 @@ function draftFromDocument(document: ReturnType<typeof configDocument>): Setting
 
   return {
     ...telegramDraftFromDocument(document),
+    ...ytdlpDraftFromDocument(document),
     useGPU,
     previewEnabled,
     searchMatchDirectory,
@@ -600,6 +606,12 @@ export function applyVisualFields(
       updated, configDocument(updated), "telegram", TELEGRAM_YAML_KEYS[field], telegramFieldValue(draft, field)
     ));
   }
+  for (const field of YTDLP_FIELDS) {
+    if (!fields.has(field)) continue;
+    updated = applySourceEdits(updated, sectionSettingEdits(
+      updated, configDocument(updated), "ytdlp", YTDLP_YAML_KEYS[field], draft[field]
+    ));
+  }
 
   // Source ranges perform the write, while a fresh parse verifies that the
   // localized edit still produced one valid YAML document.
@@ -633,7 +645,7 @@ export function changedVisualFields(saved: SettingsDraft, draft: SettingsDraft) 
   if (saved.generationConcurrency !== draft.generationConcurrency) {
     fields.add("generationConcurrency");
   }
-  for (const field of TELEGRAM_FIELDS) {
+  for (const field of [...TELEGRAM_FIELDS, ...YTDLP_FIELDS]) {
     if (saved[field] !== draft[field]) fields.add(field);
   }
   return fields;

@@ -32,3 +32,12 @@ test("import stages distinguish acquisition, validation and retry", () => {
     "正在取消",
   );
 });
+
+test("yt-dlp stages and duplicate outcomes have their own labels", () => {
+  assert.equal(importStageLabel({ state: "downloading", stage: "ytdlp_extracting" }), "正在解析链接");
+  assert.equal(importStageLabel({ state: "downloading", stage: "ytdlp_downloading" }), "正在下载外链");
+  assert.equal(importStageLabel({ state: "downloading", stage: "ytdlp_remuxing" }), "正在合并封装");
+  assert.equal(importStageLabel({ state: "completed", stage: "duplicate" }), "已存在");
+  assert.equal(importStageLabel({ state: "canceled", stage: "deduped" }), "重复链接");
+  assert.equal(importStageLabel({ state: "completed", stage: "" }), "已保存");
+});

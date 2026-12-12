@@ -138,7 +138,7 @@ export function TelegramUploadSettings() {
       )}
       <form id="tg-upload-form" onSubmit={(event) => void save(event)}>
         <fieldset disabled={disabled}>
-          <div className="tg-fields">
+          <div className="tg-fields tg-fields--thirds">
             <div className="tg-field">
               <label htmlFor="tg-upload-drive">目标网盘</label>
               <Select
@@ -178,7 +178,7 @@ export function TelegramUploadSettings() {
                 placeholder="Telegram"
               />
             </label>
-            <label className="tg-field-wide">
+            <label>
               上传代理
               <input
                 value={draft?.telegramUploadProxy ?? ""}

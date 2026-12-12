@@ -131,7 +131,12 @@ export const {
   resumeTelegram,
   listTelegramImports,
   cancelImport,
-  retryImport
+  retryImport,
+  getYTDLPStatus,
+  checkYTDLPUpdate,
+  updateYTDLP,
+  saveYTDLPCookie,
+  deleteYTDLPCookie,
 } = admin;
 
 export async function createTag(label: string) {

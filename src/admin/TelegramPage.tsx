@@ -2,26 +2,29 @@ import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import {
   Check,
-  CheckCircle2,
-  CircleAlert,
-  Circle,
-  Loader2,
-  ArrowUpRight,
-  FileVideo,
+  Clock3,
+  HardDrive,
   History,
+  Link2,
+  Loader2,
   Radio,
+  UserRound,
 } from "lucide-react";
 import * as api from "./api";
 import { AdminPagination } from "./AdminPagination";
 import { useAdminRouteActive } from "./AdminRouteCache";
 import { useToast } from "@/components/ToastContext";
 import { Select } from "@/components/Select";
+import { TelegramIcon } from "@/components/icons/TelegramIcon";
+import { formatRecentTime } from "@/lib/format";
 import { formatBytes } from "./storageFormat";
 import { importStageLabel } from "./telegram/config";
 import { useTelegramAvailability } from "./telegram/useTelegramAvailability";
 import { useTelegramStatus } from "./telegram/TelegramStatusProvider";
 import { useAdminResource } from "./useAdminResource";
 import { TelegramUploadSettings } from "./telegram/TelegramUploadSettings";
+import { StatusCard } from "./telegram/StatusCard";
+import { YTDLPPanel } from "./telegram/YTDLPPanel";
 import "@/styles/telegram.css";
 
 const RECENT_IMPORT_LIMIT = 32;
@@ -38,6 +41,7 @@ const stateLabels: Record<string, string> = {
   connecting: "连接中",
   connected: "连接正常",
   error: "连接异常",
+  conflict: "连接冲突",
   needs_reconnect: "等待恢复接收",
 };
 const dateLabel = (value?: string) =>
@@ -46,6 +50,55 @@ const dateLabel = (value?: string) =>
     : new Date(value).toLocaleString();
 
 const TEST_PASSED_FEEDBACK_MS = 2000;
+
+function ImportDetails({ job }: { job: api.ImportJob }) {
+  const isLink = job.sourceKind === "ytdlp";
+  const createdAt = formatRecentTime(job.createdAt);
+  const transferring = job.state === "downloading" && job.totalBytes > 0 && job.bytesDownloaded > 0;
+  const status = activeImportStates.has(job.state) ? "active" : job.state;
+
+  return (
+    <>
+      <div className="tg-job-source" aria-hidden="true">
+        {isLink ? <Link2 size={18} /> : <TelegramIcon size={20} />}
+      </div>
+      <div className="tg-job-body">
+        <div className="tg-job-head">
+          <h4 className="tg-job-title" title={job.title || undefined}>{job.title || "未命名视频"}</h4>
+          <span className={`tg-job-status tg-job-status--${status}`}>{importStageLabel(job)}</span>
+        </div>
+        <ul className="tg-job-meta">
+          <li className="tg-job-origin" title={isLink ? job.sourceLabel : undefined}>
+            {isLink ? job.sourceLabel || "外部链接" : "Telegram"}
+          </li>
+          {job.totalBytes > 0 && !transferring && (
+            <li><HardDrive size={13} aria-hidden="true" />{formatBytes(job.totalBytes)}</li>
+          )}
+          {createdAt && (
+            <li>
+              <Clock3 size={13} aria-hidden="true" />
+              <time dateTime={job.createdAt} title={dateLabel(job.createdAt)}>{createdAt}</time>
+            </li>
+          )}
+          {job.senderId && (
+            <li title="发送者 Telegram ID">
+              <UserRound size={13} aria-hidden="true" />
+              <span className="sr-only">发送者 </span>{job.senderId}
+            </li>
+          )}
+          {job.retryCount > 0 && <li className="tg-job-retry">已重试 {job.retryCount} 次</li>}
+        </ul>
+        {transferring && (
+          <div className="tg-job-progress">
+            <progress aria-label="下载进度" value={job.bytesDownloaded} max={job.totalBytes} />
+            <span>{formatBytes(job.bytesDownloaded)} / {formatBytes(job.totalBytes)}</span>
+          </div>
+        )}
+        {job.error && <p className="tg-job-error">{job.error}</p>}
+      </div>
+    </>
+  );
+}
 
 export function TelegramPage() {
   const active = useAdminRouteActive();
@@ -73,12 +126,13 @@ function TelegramWorkspace() {
   const active = useAdminRouteActive();
   const { show } = useToast();
   const statusResource = useTelegramStatus();
+  // The backend already includes bot-origin yt-dlp jobs in source=telegram.
   const jobsResource = useAdminResource((signal) => api.listTelegramImports(RECENT_IMPORT_LIMIT, signal), {
     queryKey: "telegram-imports", active, initialData: [],
     intervalMs: (items) => items.some((job) => activeImportStates.has(job.state)) ? 5000 : 15_000,
   });
   const status = statusResource.data;
-  const jobs = jobsResource.data.slice(0, RECENT_IMPORT_LIMIT);
+  const jobs = jobsResource.data;
   const loading = jobsResource.loading;
   const error = jobsResource.error;
   const [filter, setFilter] = useState("");
@@ -122,78 +176,56 @@ function TelegramWorkspace() {
     }
   }
   const connection = status?.connection;
-  const connectionError =
-    !!connection &&
-    ["error", "conflict", "needs_reconnect"].includes(connection.state);
-  const connecting = !connection || connection.state === "connecting";
-  const StatusIcon =
-    connection?.state === "connected"
-      ? CheckCircle2
-      : connectionError
-        ? CircleAlert
-        : connecting
-          ? Loader2
-          : Circle;
+  const state = connection?.state ?? "connecting";
+  const connectionError = ["error", "conflict", "needs_reconnect"].includes(state);
+  const needsResume = state === "needs_reconnect";
 
   return (
     <div className="admin-page telegram-page">
-      {[statusResource, jobsResource].map((resource, index) => resource.error && (
-        <div className="tg-actions" key={index}>
-          <p className="tg-error" role="alert">{resource.error}</p>
-          <button type="button" className="admin-btn" onClick={() => void resource.refresh()}>重试</button>
-        </div>
-      ))}
       <div className="tg-overview">
-        <section className="tg-panel" aria-labelledby="tg-connection">
-          <div className="tg-heading">
-            <h3 id="tg-connection">
-              <Radio size={16} aria-hidden="true" />连接状态
-            </h3>
-            <button
-              type="button"
-              className="admin-btn"
-              disabled={!!busy || !connection?.enabled}
-              onClick={async () => {
-                setTestPassed(false);
-                const passed = await run("test", async () => {
-                  await api.testTelegram();
-                });
-                setTestPassed(passed);
-              }}
-            >
-              {busy === "test" ? (
-                <Loader2 size={14} className="tg-spin" aria-hidden="true" />
-              ) : testPassed ? (
-                <Check size={14} aria-hidden="true" />
-              ) : null}
-              {testPassed ? "连接正常" : "测试连接"}
-            </button>
-            <span className="sr-only" role="status" aria-live="polite">
-              {testPassed ? "连接正常" : ""}
-            </span>
-          </div>
-          <p
-            role="status"
-            className={`tg-status ${connection?.state === "connected" ? "is-connected" : connectionError ? "is-error" : ""}`}
-          >
-            <StatusIcon
-              size={17}
-              className={connecting ? "tg-spin" : undefined}
-              aria-hidden="true"
-            />
-            {connection
-              ? (stateLabels[connection.state] ?? connection.state)
-              : "正在读取状态…"}
-            {connection?.username && <span>@{connection.username}</span>}
-          </p>
+        <StatusCard
+          id="tg-connection"
+          title="连接状态"
+          icon={Radio}
+          resource={statusResource}
+          tone={connectionError ? "error" : state === "connected" ? "connected" : state === "connecting" ? "pending" : "idle"}
+          label={stateLabels[state] ?? state}
+          meta={connection?.username && `@${connection.username}`}
+          action={
+            <>
+              <button
+                type="button"
+                className="admin-btn"
+                disabled={!!busy || !connection?.enabled}
+                onClick={async () => {
+                  setTestPassed(false);
+                  const passed = await run("test", async () => {
+                    await api.testTelegram();
+                  });
+                  setTestPassed(passed);
+                }}
+              >
+                {busy === "test" ? (
+                  <Loader2 size={14} className="tg-spin" aria-hidden="true" />
+                ) : testPassed ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : null}
+                {testPassed ? "连接正常" : "测试连接"}
+              </button>
+              <span className="sr-only" role="status" aria-live="polite">
+                {testPassed ? "连接正常" : ""}
+              </span>
+            </>
+          }
+        >
           <dl className="tg-connection-metrics">
             <div>
               <dt>最近连接</dt>
-              <dd>{dateLabel(connection?.lastConnected)}</dd>
+              <dd>{connection ? dateLabel(connection.lastConnected) : "—"}</dd>
             </div>
             <div>
               <dt>最近消息</dt>
-              <dd>{dateLabel(connection?.lastMessage)}</dd>
+              <dd>{connection ? dateLabel(connection.lastMessage) : "—"}</dd>
             </div>
             <div>
               <dt>存储可用</dt>
@@ -208,7 +240,7 @@ function TelegramWorkspace() {
               条结果通知发送失败，视频保存结果不受影响。
             </p>
           )}
-          {connection?.state === "needs_reconnect" && (
+          {needsResume && (
             <div className="tg-actions tg-panel-footer">
               <button
                 className="admin-btn"
@@ -223,9 +255,10 @@ function TelegramWorkspace() {
               </button>
             </div>
           )}
-        </section>
-        <TelegramUploadSettings />
+        </StatusCard>
+        <YTDLPPanel />
       </div>
+      <TelegramUploadSettings />
       <section className="tg-panel" aria-labelledby="tg-jobs">
         <div className="tg-heading">
           <h3 id="tg-jobs">
@@ -244,9 +277,16 @@ function TelegramWorkspace() {
               { value: "active", label: "处理中" },
               { value: "completed", label: "已保存" },
               { value: "failed", label: "失败" },
+              { value: "canceled", label: "已取消" },
             ]}
           />
         </div>
+        {error && (
+          <div className="tg-actions">
+            <p className="tg-error" role="alert">{error}</p>
+            <button type="button" className="admin-btn" onClick={() => void jobsResource.refresh()}>重试</button>
+          </div>
+        )}
         {loading ? (
           <p className="tg-empty" role="status">
             正在加载记录…
@@ -262,28 +302,11 @@ function TelegramWorkspace() {
         <div className="tg-jobs" hidden={loading}>
           {pagedJobs.map((job) => (
             <article key={job.id} className="tg-job">
-              <div className="tg-job-icon" aria-hidden="true">
-                <FileVideo size={20} />
-              </div>
-              <div className="tg-job-content">
-                <h4 className="tg-job-title">{job.title || "未命名视频"}</h4>
-                <div className="tg-metrics">
-                  <span>{formatBytes(job.totalBytes)}</span>
-                  <span>{dateLabel(job.createdAt)}</span>
-                  {job.senderId && <span>用户{job.senderId}</span>}
-                  {job.retryCount > 0 && <span>已重试 {job.retryCount} 次</span>}
-                </div>
-                {job.error && <p className="tg-error">{job.error}</p>}
-              </div>
-              <span className={`tg-job-status tg-job-status--${job.state}`}>
-                {importStageLabel(job)}
-              </span>
+              <ImportDetails job={job} />
               {(job.videoHref || job.canCancel || job.canRetry) && (
-                <div className="tg-actions tg-job-actions">
+                <div className="tg-job-actions">
                   {job.videoHref && (
-                    <Link className="admin-btn" to={job.videoHref}>
-                      打开视频<ArrowUpRight size={14} aria-hidden="true" />
-                    </Link>
+                    <Link className="admin-btn" to={job.videoHref}>打开视频</Link>
                   )}
                   {job.canCancel && (
                     <button
