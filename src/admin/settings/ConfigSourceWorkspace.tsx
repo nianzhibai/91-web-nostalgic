@@ -7,7 +7,6 @@ import {
 } from "react";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { Tooltip } from "@/components/Tooltip";
 
 type Props = {
   value: string;
@@ -127,41 +126,35 @@ export function ConfigSourceWorkspace({ value, error, disabled, onChange }: Prop
                   : "无结果"}
               </span>
             )}
-            <Tooltip label="搜索">
-              <button
-                type="button"
-                className="admin-config-source__search-submit"
-                aria-label="搜索配置内容"
-                disabled={!query || disabled}
-                onClick={() => performSearch("next")}
-              >
-                <Search size={16} aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <button
+              type="button"
+              className="admin-config-source__search-submit"
+              aria-label="搜索配置内容"
+              disabled={!query || disabled}
+              onClick={() => performSearch("next")}
+            >
+              <Search size={16} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
         <div className="admin-config-source__search-actions">
-          <Tooltip label="上一个">
-            <button
-              type="button"
-              aria-label="上一个匹配项"
-              disabled={!canNavigate}
-              onClick={() => performSearch("previous")}
-            >
-              <ChevronUp size={16} aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <Tooltip label="下一个">
-            <button
-              type="button"
-              aria-label="下一个匹配项"
-              disabled={!canNavigate}
-              onClick={() => performSearch("next")}
-            >
-              <ChevronDown size={16} aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <button
+            type="button"
+            aria-label="上一个匹配项"
+            disabled={!canNavigate}
+            onClick={() => performSearch("previous")}
+          >
+            <ChevronUp size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="下一个匹配项"
+            disabled={!canNavigate}
+            onClick={() => performSearch("next")}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
 

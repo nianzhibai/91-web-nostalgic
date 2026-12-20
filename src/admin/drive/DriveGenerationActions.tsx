@@ -1,9 +1,7 @@
 import { useToast } from "@/components/ToastContext";
-import { Tooltip } from "@/components/Tooltip";
 import * as api from "../api";
 
 const GENERATE_LABEL = "生成资源";
-const GENERATE_TOOLTIP = "触发生成并重新排队失败任务";
 
 export function DriveGenerationActions({ driveId, onUpdated }: { driveId: string; onUpdated?: () => void }) {
   const { show } = useToast();
@@ -19,10 +17,8 @@ export function DriveGenerationActions({ driveId, onUpdated }: { driveId: string
   }
 
   return (
-    <Tooltip label={GENERATE_TOOLTIP}>
-      <button type="button" className="admin-btn admin-generation-trigger" onClick={() => void generate()}>
-        <span>{GENERATE_LABEL}</span>
-      </button>
-    </Tooltip>
+    <button type="button" className="admin-btn admin-generation-trigger" onClick={() => void generate()}>
+      <span>{GENERATE_LABEL}</span>
+    </button>
   );
 }

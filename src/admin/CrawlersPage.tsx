@@ -749,16 +749,14 @@ function CrawlerEditorModal({
                         替换脚本文件
                       </button>
                       {form.scriptSourceUrl && (
-                        <Tooltip label="重新拉取远程脚本">
-                          <button
-                            type="button"
-                            className="admin-btn"
-                            onClick={updateFromSource}
-                            disabled={busy}
-                          >
-                            {importing ? "更新中..." : "从原链接更新"}
-                          </button>
-                        </Tooltip>
+                        <button
+                          type="button"
+                          className="admin-btn"
+                          onClick={updateFromSource}
+                          disabled={busy}
+                        >
+                          {importing ? "更新中..." : "从原链接更新"}
+                        </button>
                       )}
                       {sourceUpdated && (
                         <span className="admin-crawler-source-note" role="status">

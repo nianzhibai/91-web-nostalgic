@@ -9,7 +9,6 @@ import { ListingLoadError } from "@/components/ListingLoadError";
 import { SearchPanel } from "@/components/SearchPanel";
 import { SortToolbar } from "@/components/SortToolbar";
 import { TagCloud } from "@/components/TagCloud";
-import { Tooltip } from "@/components/Tooltip";
 import { VideoGrid } from "@/components/VideoGrid";
 import { VirtualVideoGrid } from "@/components/VirtualVideoGrid";
 import {
@@ -233,17 +232,15 @@ export default function HomePage() {
       </div>
 
       {showRefresh && (
-        <Tooltip label="刷新首页" side="left">
-          <button
-            type="button"
-            className={`home-refresh ${refreshing ? "is-refreshing" : ""}`}
-            onClick={refreshHome}
-            disabled={refreshing}
-            aria-label="刷新首页"
-          >
-            <RefreshCw size={18} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className={`home-refresh ${refreshing ? "is-refreshing" : ""}`}
+          onClick={refreshHome}
+          disabled={refreshing}
+          aria-label="刷新首页"
+        >
+          <RefreshCw size={18} />
+        </button>
       )}
     </AppShell>
   );

@@ -96,8 +96,10 @@ export function scanAllButtonText(status: { running: boolean; queued: boolean },
   return "扫描所有网盘";
 }
 
+export const MAINTENANCE_BUSY_MESSAGE = "当前有全量扫描任务正在进行";
+
 export function maintenanceBusyText(status: { running: boolean; queued: boolean }) {
-  if (status.running || status.queued) return "当前有全量扫描任务正在进行，请稍后重试";
+  if (status.running || status.queued) return MAINTENANCE_BUSY_MESSAGE;
   return "";
 }
 

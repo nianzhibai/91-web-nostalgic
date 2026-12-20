@@ -24,6 +24,7 @@ import {
   driveKindIconPath,
   emptyForm,
   scanAllButtonText,
+  MAINTENANCE_BUSY_MESSAGE,
   maintenanceBusyText,
   usesRootDirectoryID,
   defaultRootId,
@@ -56,8 +57,7 @@ import { useDriveListData } from "./drive/useDriveListData";
 import { ResourceErrorBanners } from "./ResourceErrorBanners";
 import { Tooltip } from "@/components/Tooltip";
 
-const DRIVE_BUSY_MESSAGE = "当前存储有正在进行的任务，请稍后重试";
-const MAINTENANCE_BUSY_MESSAGE = "当前有全量扫描任务正在进行，请稍后重试";
+const DRIVE_BUSY_MESSAGE = "当前存储有正在进行的任务";
 
 function isDriveBusy(d: api.AdminDrive) {
   return [
@@ -449,15 +449,14 @@ export function DrivesPage() {
     return (
       <section className="admin-page admin-drives-page">
         <header className="admin-drive-detail__header-bar">
-          <Tooltip label="返回网盘列表">
-            <button
-              type="button"
-              className="admin-drive-detail__back-btn"
-              onClick={() => closeDriveDetail({ replace: true })}
-            >
-              <ArrowLeft size={16} />
-            </button>
-          </Tooltip>
+          <button
+            type="button"
+            className="admin-drive-detail__back-btn"
+            onClick={() => closeDriveDetail({ replace: true })}
+            aria-label="返回网盘列表"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
           <div className="admin-drive-detail__title-wrap">
             <h1 className="admin-drive-detail__title">{d.name || d.id}</h1>
           </div>
@@ -515,16 +514,14 @@ export function DrivesPage() {
                       {scanningDriveIds[d.id] ? "触发中..." : "开始扫盘"}
                     </button>
                   </Tooltip>
-                  <Tooltip label="停止当前网盘的扫盘与生成任务">
-                    <button
-                      type="button"
-                      className="admin-btn"
-                      onClick={() => handleStopDriveTasks(d)}
-                      disabled={!!stoppingDriveId}
-                    >
-                      {stoppingDriveId === d.id ? "停止中..." : "停止任务"}
-                    </button>
-                  </Tooltip>
+                  <button
+                    type="button"
+                    className="admin-btn"
+                    onClick={() => handleStopDriveTasks(d)}
+                    disabled={!!stoppingDriveId}
+                  >
+                    {stoppingDriveId === d.id ? "停止中..." : "停止任务"}
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -625,7 +622,7 @@ export function DrivesPage() {
       <AdminPageActions>
         <div className="admin-page__actions admin-drive-list-actions">
           <div className="admin-task-controls" aria-label="所有网盘任务控制">
-            <Tooltip label={maintenanceBusyText(maintenanceStatus) || "扫描全部存储并去重"}>
+            <Tooltip label={maintenanceBusyText(maintenanceStatus) || undefined}>
               <button
                 type="button"
                 className="admin-btn"
@@ -636,17 +633,15 @@ export function DrivesPage() {
                 {scanAllButtonText(maintenanceStatus, scanningAll)}
               </button>
             </Tooltip>
-            <Tooltip label="停止全部扫盘与生成任务">
-              <button
-                type="button"
-                className="admin-btn"
-                onClick={handleStopAllTasks}
-                disabled={stoppingAll}
-              >
-                <Ban size="1em" aria-hidden="true" />
-                {stoppingAll ? "停止中..." : "停止所有任务"}
-              </button>
-            </Tooltip>
+            <button
+              type="button"
+              className="admin-btn"
+              onClick={handleStopAllTasks}
+              disabled={stoppingAll}
+            >
+              <Ban size="1em" aria-hidden="true" />
+              {stoppingAll ? "停止中..." : "停止所有任务"}
+            </button>
           </div>
         </div>
       </AdminPageActions>
