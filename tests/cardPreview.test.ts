@@ -9,21 +9,32 @@ import { previewController } from "../src/lib/previewController.ts";
 import { PreviewLoader } from "../src/components/PreviewLoader";
 import { PreviewVideo } from "../src/components/PreviewVideo";
 
-test("preview loaders enter ready state on playback and finish after the fade ends", () => {
-  let finishes = 0;
-  const { container, rerender } = render(
-    createElement(PreviewLoader, { state: "loading", onFinish: () => { finishes++; } })
-  );
-  const loader = container.firstElementChild!;
+test("fast playback skips the preview bar and its completion animation", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const onFinish = t.mock.fn();
+  const { container, rerender } = render(createElement(PreviewLoader, { state: "loading", onFinish }));
+  act(() => t.mock.timers.tick(149));
+  assert.equal(container.querySelector(".is-visible"), null);
+  rerender(createElement(PreviewLoader, { state: "playing", onFinish }));
+  assert.equal(container.firstElementChild, null);
+  assert.equal(onFinish.mock.callCount(), 1);
+});
+
+test("the preview bar appears after the delay and finishes only after fading", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const onFinish = t.mock.fn();
+  const { container, rerender } = render(createElement(PreviewLoader, { state: "loading", onFinish }));
+  act(() => t.mock.timers.tick(150));
+  const loader = container.querySelector(".preview-loader.is-visible");
+  assert.ok(loader);
   assert.equal(loader.classList.contains("is-ready"), false);
-  rerender(
-    createElement(PreviewLoader, { state: "playing", onFinish: () => { finishes++; } })
-  );
+  assert.equal(onFinish.mock.callCount(), 0);
+  rerender(createElement(PreviewLoader, { state: "playing", onFinish }));
   assert.equal(loader.classList.contains("is-ready"), true);
-  for (const name of ["preview-startup-fill", "preview-startup-fade"]) {
-    fireEvent.animationEnd(loader, { animationName: name });
-    assert.equal(finishes, name === "preview-startup-fade" ? 1 : 0);
-  }
+  fireEvent.animationEnd(loader, { animationName: "thumbnail-loading-sweep" });
+  assert.equal(onFinish.mock.callCount(), 0);
+  fireEvent.animationEnd(loader, { animationName: "preview-startup-fade" });
+  assert.equal(onFinish.mock.callCount(), 1);
 });
 
 function previewHarness() {
