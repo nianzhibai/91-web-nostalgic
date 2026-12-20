@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import {
@@ -14,6 +15,7 @@ import {
   useLocation,
   useMatch,
   useNavigationType,
+  useParams,
   type Location,
 } from "react-router";
 import { TooltipProvider } from "@/components/Tooltip";
@@ -34,6 +36,7 @@ import {
   loadVideosPage,
 } from "@/admin/adminPageModules";
 import { loadVideoDetailPage } from "@/lib/videoDetailRoute";
+import { readCachedVideoDetail } from "@/lib/videoDetailCache";
 import {
   PageScrollRootProvider,
   scrollPageTo,
@@ -123,29 +126,42 @@ function VideoReturnPathRecorder() {
   return null;
 }
 
-function VideoDetailRouteFallback() {
+function VideoDetailRoute({ id }: { id?: string }) {
   const { isAdmin } = useAuth();
   const navigationType = useNavigationType();
+  const [entryNavigationType] = useState(navigationType);
   const scrollRootRef = usePageScrollRoot();
+  const [initialSnapshot] = useState(() => (id ? readCachedVideoDetail(id) : null));
+  const [loading, setLoading] = useState(initialSnapshot === null);
 
-  // The detail component normally owns this scroll reset, but its module may
-  // still be loading. Reset before the fallback paints so a click made far down
-  // a listing cannot land below the visible skeleton.
+  // Reset once per video, before paint. Same-video overlays keep their scroll.
   useLayoutEffect(() => {
-    if (navigationType !== "POP") {
+    if (entryNavigationType !== "POP") {
       scrollPageTo(scrollRootRef, { top: 0, behavior: "auto" });
     }
-  }, [navigationType, scrollRootRef]);
+  }, [entryNavigationType, scrollRootRef]);
 
-  return <VideoDetailLoading isAdmin={isAdmin} />;
+  // Keep the skeleton mounted across both the lazy import and the detail request.
+  return (
+    <>
+      {loading && <VideoDetailLoading isAdmin={isAdmin} />}
+      <PageSuspense>
+        <VideoDetailPage
+          id={id}
+          initialSnapshot={initialSnapshot}
+          loading={loading}
+          setLoading={setLoading}
+        />
+      </PageSuspense>
+    </>
+  );
 }
 
 function VideoDetailRouteElement() {
+  const { id } = useParams();
   return (
     <RequireAuth>
-      <PageSuspense fallback={<VideoDetailRouteFallback />}>
-        <VideoDetailPage />
-      </PageSuspense>
+      <VideoDetailRoute key={id} id={id} />
     </RequireAuth>
   );
 }
