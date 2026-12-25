@@ -16,38 +16,26 @@ test("app shell prevents referrer leakage for 302 video playback", () => {
   );
 });
 
-test("app shell applies the saved theme without writing storage", () => {
-  const dom = new JSDOM(indexHtml, {
-    url: "http://localhost/",
-    runScripts: "dangerously",
-    beforeParse(window) {
-      window.localStorage.setItem("video-site:theme", "light");
-      window.Storage.prototype.setItem = () => { throw new Error("Storage quota exceeded"); };
-    },
-  });
-  try {
-    assert.equal(dom.window.document.documentElement.getAttribute("data-theme"), "light");
-    assert.equal(dom.window.localStorage.getItem("video-site:theme"), "light");
-    assert.equal(
-      dom.window.document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
-      THEME_COLORS.light
-    );
-  } finally {
-    dom.window.close();
-  }
-});
-
-test("retired light palettes restore as light before the app mounts", () => {
-  for (const saved of ["pink", "sky"]) {
+test("pre-mount theme script migrates retired palettes without writing storage", () => {
+  for (const saved of ["light", "pink", "sky"]) {
     const dom = new JSDOM(indexHtml, {
       url: "http://localhost/",
       runScripts: "dangerously",
       beforeParse(window) {
         window.localStorage.setItem("video-site:theme", saved);
+        window.Storage.prototype.setItem = () => {
+          throw new Error("Storage quota exceeded");
+        };
       },
     });
     try {
       assert.equal(dom.window.document.documentElement.dataset.theme, "light");
+      assert.equal(
+        dom.window.document
+          .querySelector('meta[name="theme-color"]')
+          ?.getAttribute("content"),
+        THEME_COLORS.light
+      );
     } finally {
       dom.window.close();
     }

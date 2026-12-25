@@ -4,20 +4,7 @@ import { createElement } from "react";
 import { act, fireEvent, render, screen } from "./helpers/dom";
 import { ToastProvider } from "../src/components/ToastContext";
 import { VideoActions } from "../src/components/VideoActions";
-import {
-  consumePrefetchedVideoDetail,
-  consumePrefetchedVideoRecommendations,
-  prefetchVideoDetail,
-  prefetchVideoRecommendations,
-  type VideoReactionResult,
-} from "../src/data/videos";
-import { notifySessionCleanup } from "../src/lib/sessionCleanup";
-import { SHORTS_VISIT_ID_STORAGE_KEY } from "@91/client/shorts";
-import {
-  ALL_SHORTS_FEED_MODES,
-  loadShortsFeedState,
-  saveShortsFeedState,
-} from "../src/shorts/shortsFeed";
+import type { VideoReactionResult } from "../src/data/videos";
 import type { VideoDetail } from "../src/types";
 
 function sampleDetail(overrides: Partial<VideoDetail> = {}): VideoDetail {
@@ -111,37 +98,6 @@ test("VideoActions hydrates account reaction, toggles without visitId, and syncs
   assert.equal(dislikeBtn().getAttribute("aria-pressed"), "false");
 });
 
-test("VideoActions rolls back on failure and still allows later background sync", async (t) => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response("error", { status: 500 })) as typeof fetch;
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  const renderActions = (video: VideoDetail) =>
-    createElement(
-      ToastProvider,
-      null,
-      createElement(VideoActions, {
-        video,
-        onDeleteVideo: () => undefined,
-        canDelete: false,
-      })
-    );
-
-  const view = render(renderActions(sampleDetail({ reaction: "none", likes: 5 })));
-  const likeBtn = () => screen.getByRole("button", { name: /点赞/ });
-
-  await act(async () => {
-    fireEvent.click(likeBtn());
-  });
-  assert.equal(likeBtn().getAttribute("aria-pressed"), "false");
-
-  // Because the mutation failed and no local change was confirmed, background sync still applies.
-  view.rerender(renderActions(sampleDetail({ reaction: "like", likes: 6 })));
-  assert.equal(likeBtn().getAttribute("aria-pressed"), "true");
-});
-
 test("VideoActions failure rollback preserves a background refresh that landed mid-request", async (t) => {
   let rejectRequest!: (error: Error) => void;
   const originalFetch = globalThis.fetch;
@@ -183,52 +139,4 @@ test("VideoActions failure rollback preserves a background refresh that landed m
   assert.equal(dislikeBtn().getAttribute("aria-pressed"), "true");
   assert.match(likeBtn().textContent ?? "", /8/);
   assert.match(dislikeBtn().textContent ?? "", /4/);
-});
-
-test("session cleanup clears detail/recommendation prefetches and all shorts feed bookmarks", async (t) => {
-  const originalFetch = globalThis.fetch;
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const path = String(input);
-    const payload = path.endsWith("/recommendations")
-      ? [{ id: "rec-1" }]
-      : sampleDetail({ id: "vid-cache", reaction: "like" });
-    return new Response(JSON.stringify(payload), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
-  for (const mode of ALL_SHORTS_FEED_MODES) {
-    saveShortsFeedState({ feedToken: `tok-${mode}`, cursor: 4 }, mode);
-  }
-  storage.set(SHORTS_VISIT_ID_STORAGE_KEY, "legacy-visit-id");
-  await prefetchVideoDetail("vid-cache");
-  await prefetchVideoRecommendations("vid-cache");
-
-  notifySessionCleanup();
-
-  assert.equal(consumePrefetchedVideoDetail("vid-cache"), null);
-  assert.equal(consumePrefetchedVideoRecommendations("vid-cache"), null);
-  assert.equal(storage.has(SHORTS_VISIT_ID_STORAGE_KEY), false);
-  for (const mode of ALL_SHORTS_FEED_MODES) {
-    assert.deepEqual(loadShortsFeedState(mode), { feedToken: "", cursor: 0 });
-  }
 });

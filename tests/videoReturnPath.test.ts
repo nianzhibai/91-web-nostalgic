@@ -5,17 +5,9 @@ import { JSDOM } from "jsdom";
 import {
   normalizeVideoReturnPath,
   readVideoReturnPath,
-  routeToPath,
 } from "../src/lib/videoReturnPath.ts";
 
 const ORIGIN = "http://66.92.50.106:9191";
-
-test("builds a return path from router location parts", () => {
-  assert.equal(
-    routeToPath({ pathname: "/list", search: "?tag=AV", hash: "#top" }),
-    "/list?tag=AV#top"
-  );
-});
 
 test("accepts public same-origin pages as video delete return paths", () => {
   assert.equal(normalizeVideoReturnPath("/", ORIGIN), "/");

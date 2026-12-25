@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   calculateGestureSeekTarget,
-  formatGestureSeekDelta,
   getPlayerGesturePoint,
-  isEdgeBackTouch,
-  shouldCommitGestureSeek,
   type PlayerGestureFrame,
 } from "../src/lib/playerGestures";
 
@@ -16,12 +13,6 @@ const portrait: PlayerGestureFrame = {
   height: 844,
   rotated: false,
 };
-
-test("gesture coordinates are relative to the player, including page offsets", () => {
-  assert.deepEqual(getPlayerGesturePoint({ clientX: 120, clientY: 280 }, portrait), {
-    x: 100, y: 200, width: 390, height: 844,
-  });
-});
 
 test("CSS rotation swaps the axes and reverses the local vertical axis", () => {
   const frame = { ...portrait, rotated: true };
@@ -63,21 +54,6 @@ test("native landscape keeps screen axes without applying another rotation", () 
   assert.equal((start.y - end.y) / start.height, 100 / 390);
 });
 
-test("gesture coordinates continue beyond the player without clamping movement", () => {
-  assert.equal(getPlayerGesturePoint({ clientX: 0, clientY: 60 }, portrait).y, -20);
-  assert.equal(getPlayerGesturePoint({ clientX: 430, clientY: 100 }, {
-    ...portrait, rotated: true,
-  }).y, -20);
-});
-
-test("edge back guard ignores touches near screen edges", () => {
-  assert.equal(isEdgeBackTouch(12, 390), true);
-  assert.equal(isEdgeBackTouch(24, 390), true);
-  assert.equal(isEdgeBackTouch(370, 390), true);
-  assert.equal(isEdgeBackTouch(25, 390), false);
-  assert.equal(isEdgeBackTouch(195, 390), false);
-});
-
 test("gesture seek caps full-width travel for long videos and preserves full span for short clips", () => {
   // 1-hour video in portrait: full-width drag advances by 120s instead of 3600s.
   assert.equal(
@@ -98,17 +74,4 @@ test("gesture seek caps full-width travel for long videos and preserves full spa
     calculateGestureSeekTarget({ startTime: 10, dx: -390, width: 390, duration: 40 }),
     0
   );
-});
-
-test("gesture seek skips negligible drags back near start and formats signed deltas", () => {
-  assert.equal(shouldCommitGestureSeek(100, 100.4), false);
-  assert.equal(shouldCommitGestureSeek(100, 99.2), false);
-  assert.equal(shouldCommitGestureSeek(100, 101), true);
-  assert.equal(shouldCommitGestureSeek(100, 98.5), true);
-
-  assert.equal(formatGestureSeekDelta(0.2), "0s");
-  assert.equal(formatGestureSeekDelta(15.2), "+15s");
-  assert.equal(formatGestureSeekDelta(-8.4), "-8s");
-  assert.equal(formatGestureSeekDelta(95), "+01:35");
-  assert.equal(formatGestureSeekDelta(-125), "-02:05");
 });

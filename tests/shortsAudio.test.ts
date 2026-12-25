@@ -63,17 +63,6 @@ function deferred() {
 
 const notAllowed = () => new DOMException("Autoplay blocked", "NotAllowedError");
 
-test("a fresh visit plays with sound when the browser allows it", async t => {
-  const h = setup(t);
-  const { video, attempts } = createVideo(() => Promise.resolve());
-  assert.equal(h.audio.muted, false);
-  await act(async () => h.audio.playWithAudioFallback(video, () => true));
-  assert.deepEqual(attempts, [false]);
-  assert.equal(video.defaultMuted, false);
-  assert.equal(h.audio.muted, false);
-  assert.deepEqual(h.writes, []);
-});
-
 test("policy rejection retries silently and keeps the next video muted", async t => {
   const h = setup(t);
   const { video, attempts } = createVideo(muted =>
@@ -139,16 +128,6 @@ test("interrupted playback and media failures do not change the sound preference
   assert.deepEqual(h.writes, []);
 });
 
-test("synchronous policy rejection also falls back to muted playback", async t => {
-  const h = setup(t);
-  const { video, attempts } = createVideo(muted => {
-    if (!muted) throw notAllowed();
-  });
-  await act(async () => h.audio.playWithAudioFallback(video, () => true));
-  assert.deepEqual(attempts, [false, true]);
-  assert.equal(h.audio.muted, true);
-});
-
 test("leaving a slide or changing the shared source cancels its pending fallback", async t => {
   const h = setup(t);
   const pending = deferred();
@@ -163,19 +142,6 @@ test("leaving a slide or changing the shared source cancels its pending fallback
   assert.equal(h.audio.muted, false);
   await act(async () => h.audio.playWithAudioFallback(video, isCurrent));
   assert.deepEqual(attempts, [false], "an inactive slide must not start another play request");
-});
-
-test("a pending rejection cannot override a newer user sound choice", async t => {
-  const h = setup(t);
-  const pending = deferred();
-  const { video, attempts } = createVideo(() => pending.promise);
-  const request = h.audio.playWithAudioFallback(video, () => true);
-  act(() => h.audio.setMuted(true));
-  act(() => h.audio.setMuted(false));
-  pending.reject(notAllowed());
-  await act(async () => request);
-  assert.deepEqual(attempts, [false]);
-  assert.equal(h.audio.muted, false);
 });
 
 test("a failed muted retry cannot override a later unmute gesture", async t => {

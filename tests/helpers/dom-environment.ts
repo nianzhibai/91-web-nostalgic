@@ -6,24 +6,8 @@ const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   pretendToBeVisual: true,
 });
 
-// React checks for AnimationEvent before choosing the standard event names.
-if (!dom.window.AnimationEvent) {
-  dom.window.AnimationEvent = class AnimationEvent extends dom.window.Event {
-    readonly animationName: string;
-    readonly elapsedTime: number;
-    readonly pseudoElement: string;
-
-    constructor(type: string, init: AnimationEventInit = {}) {
-      super(type, init);
-      this.animationName = init.animationName ?? "";
-      this.elapsedTime = init.elapsedTime ?? 0;
-      this.pseudoElement = init.pseudoElement ?? "";
-    }
-  };
-}
-
 for (const name of [
-  "window", "document", "navigator", "Node", "HTMLElement", "HTMLButtonElement",
+  "window", "document", "navigator", "localStorage", "Node", "HTMLElement", "HTMLButtonElement",
   "HTMLInputElement", "HTMLVideoElement", "Event", "EventTarget", "MouseEvent",
   "KeyboardEvent", "FocusEvent", "CustomEvent", "MutationObserver", "DOMException",
 ] as const) {
@@ -55,6 +39,8 @@ for (const name of ["getComputedStyle", "requestAnimationFrame", "cancelAnimatio
     });
   }
 }
+// jsdom has no layout engine. Modals restore the page position on close.
+dom.window.scrollTo = () => {};
 const elementPrototype = dom.window.HTMLElement.prototype;
 elementPrototype.scrollIntoView ??= () => {};
 elementPrototype.hasPointerCapture ??= () => false;

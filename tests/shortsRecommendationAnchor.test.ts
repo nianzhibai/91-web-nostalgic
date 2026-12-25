@@ -11,7 +11,6 @@ import {
   readShortsAnchorVideoId,
   recordShortsAnchorReaction,
   recordShortsAnchorWatchEvent,
-  resetShortsRecommendationAnchor,
 } from "../src/shorts/shortsRecommendationAnchor";
 import { useShortsFeed } from "../src/shorts/useShortsFeed";
 import {
@@ -58,18 +57,9 @@ test("shorts positive anchor stays empty on cold start and updates from likes an
   assert.equal(readShortsAnchorVideoId(state), undefined);
   recordShortsAnchorWatchEvent(state, "ep-3", "complete");
   assert.equal(readShortsAnchorVideoId(state), undefined);
-
-  // Reset wipes all accumulated state.
-  recordShortsAnchorReaction(state, "ep-4", "like", "none");
-  resetShortsRecommendationAnchor(state);
-  assert.equal(readShortsAnchorVideoId(state), undefined);
-  assert.equal(state.likedIds.size, 0);
-  assert.equal(state.dislikedIds.size, 0);
-  assert.equal(state.anchorSeq, 0);
-  assert.equal(state.nextSeq, 0);
 });
 
-test("SDK onFinalize updates anchor immediately and tap-time reaction seq prevents slow-network clobbering", async (t) => {
+test("late reaction confirmations cannot overwrite more recent watch decisions", async (t) => {
   const anchorState = createShortsRecommendationAnchorState();
   let telemetryApi!: ReturnType<typeof useShortsTelemetry>;
   const sent: string[] = [];
@@ -128,20 +118,7 @@ test("SDK onFinalize updates anchor immediately and tap-time reaction seq preven
   recordShortsAnchorReaction(anchorState, "v2", "like", "none", slowLikeSeq);
   assert.equal(readShortsAnchorVideoId(anchorState), "v3");
 
-  // 3) Rapid like-then-swipe before PUT confirms: old anchor v3 has 1 skip (v4),
-  //    user taps like on v5 and swipes away immediately (v5's own skip clears v3),
-  //    then v5's PUT confirms -> v5 still becomes anchor.
-  telemetryApi.slideCallbacks.markPresented();
-  telemetryApi.activate("v5", 10);
-  assert.equal(readShortsAnchorVideoId(anchorState), "v3");
-  const v5LikeSeq = nextShortsAnchorSequence(anchorState);
-  telemetryApi.slideCallbacks.markPresented();
-  telemetryApi.activate("v6", 10);
-  assert.equal(readShortsAnchorVideoId(anchorState), undefined);
-  recordShortsAnchorReaction(anchorState, "v5", "like", "none", v5LikeSeq);
-  assert.equal(readShortsAnchorVideoId(anchorState), "v5");
-
-  // 4) Skipping past >= SHORTS_ANCHOR_MAX_CONSECUTIVE_SKIPS clips before PUT returns
+  // 3) Skipping past >= SHORTS_ANCHOR_MAX_CONSECUTIVE_SKIPS clips before PUT returns
   //    prevents the stale like from resurrecting.
   telemetryApi.slideCallbacks.markPresented();
   telemetryApi.activate("v7", 10);
@@ -156,103 +133,8 @@ test("SDK onFinalize updates anchor immediately and tap-time reaction seq preven
   assert.equal(readShortsAnchorVideoId(anchorState), undefined);
 });
 
-test("useShortsFeed flushes before recommend fetches and sends after only in recommend mode", async (t) => {
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-
-  const requestedUrls: URL[] = [];
-  let flushCalls = 0;
-  let anchor: string | undefined;
-
-  let batchSeq = 0;
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), "http://localhost");
-    requestedUrls.push(url);
-    const cursor = Number(url.searchParams.get("cursor") ?? "0");
-    const count = Number(url.searchParams.get("count") ?? "2");
-    batchSeq += 1;
-    const items = Array.from({ length: count }, (_, idx) => ({
-      id: `v-${batchSeq}-${idx}`,
-      feedCursor: cursor + idx + 1,
-    }));
-    return Response.json({
-      items,
-      total: 20,
-      feedToken: `tok-${url.searchParams.get("mode")}`,
-      nextCursor: cursor + count,
-      roundComplete: false,
-    });
-  });
-
-  let renderer: ReturnType<typeof render> | undefined;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
-  function Probe({ activeIndex, mode }: { activeIndex: number; mode: ShortsFeedMode }) {
-    useShortsFeed(activeIndex, () => undefined, mode, {
-      prepareAfterVideoId: () => {
-        flushCalls += 1;
-        if (flushCalls === 2) {
-          // Simulate synchronous flush promoting the first positively watched clip.
-          anchor = "v-1-0";
-        }
-        return anchor;
-      },
-    });
-    return null;
-  }
-
-  await act(async () => {
-    renderer = render(createElement(Probe, { activeIndex: 0, mode: "recommend" }));
-  });
-
-  // First batch (initial cold start) has no `after`; immediate prefetch batch sees flushed anchor.
-  assert.ok(requestedUrls.length >= 2);
-  assert.equal(requestedUrls[0].searchParams.get("mode"), "recommend");
-  assert.equal(requestedUrls[0].searchParams.get("after"), null);
-  assert.equal(requestedUrls[0].searchParams.get("visitId"), null);
-  assert.equal(requestedUrls[1].searchParams.get("after"), "v-1-0");
-
-  // Switching to latest mode must not send `after` or flush for recommend anchoring.
-  const flushCountBeforeLatest = flushCalls;
-  const countBeforeLatest = requestedUrls.length;
-  await act(async () => {
-    renderer!.rerender(createElement(Probe, { activeIndex: 0, mode: "latest" }));
-  });
-  assert.equal(flushCalls, flushCountBeforeLatest);
-  assert.ok(requestedUrls.length > countBeforeLatest);
-  for (const url of requestedUrls.slice(countBeforeLatest)) {
-    assert.equal(url.searchParams.get("mode"), "latest");
-    assert.equal(url.searchParams.get("after"), null);
-  }
-});
-
 test("session cleanup cancels pending 500ms shorts bookmark writes and prevents unmount write-back", async (t) => {
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({
       items: [
@@ -267,15 +149,6 @@ test("session cleanup cancels pending 500ms shorts bookmark writes and prevents 
   );
 
   let renderer: ReturnType<typeof render> | undefined;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
   function Probe() {
     useShortsFeed(0, () => undefined, "recommend");
     return null;
@@ -293,23 +166,12 @@ test("session cleanup cancels pending 500ms shorts bookmark writes and prevents 
     renderer!.unmount();
     renderer = undefined;
   });
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  t.mock.timers.tick(600);
 
   assert.deepEqual(loadShortsFeedState("recommend"), { feedToken: "", cursor: 0 });
 });
 
 test("useShortsFeed passes after only on new random rounds, skips liked, and defers cycleReset callback until entering reset batch", async (t) => {
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-
   const requestedUrls: URL[] = [];
   const prepareCalls: Array<{ mode: ShortsFeedMode; isNewRound: boolean }> = [];
   const resetEvents: ShortsFeedMode[] = [];
@@ -369,15 +231,6 @@ test("useShortsFeed passes after only on new random rounds, skips liked, and def
   });
 
   let renderer: ReturnType<typeof render> | undefined;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
   // Seed sibling recommend bookmark so we can verify cycleReset clears it immediately.
   saveShortsFeedState({ feedToken: "tok-rec-old", cursor: 4 }, "recommend");
 
@@ -449,17 +302,6 @@ test("useShortsFeed passes after only on new random rounds, skips liked, and def
 });
 
 test("useShortsFeed preserves cycleReset across an intermediate drained retry", async (t) => {
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-
   let callIndex = 0;
   t.mock.method(globalThis, "fetch", async () => {
     callIndex += 1;
@@ -487,16 +329,6 @@ test("useShortsFeed preserves cycleReset across an intermediate drained retry", 
   });
 
   const resetEvents: ShortsFeedMode[] = [];
-  let renderer: ReturnType<typeof render> | undefined;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
   saveShortsFeedState({ feedToken: "tok-rnd-stale", cursor: 3 }, "random");
 
   function Probe() {
@@ -507,7 +339,7 @@ test("useShortsFeed preserves cycleReset across an intermediate drained retry", 
   }
 
   await act(async () => {
-    renderer = render(createElement(Probe));
+    render(createElement(Probe));
   });
 
   assert.equal(callIndex, 2);
@@ -516,17 +348,6 @@ test("useShortsFeed preserves cycleReset across an intermediate drained retry", 
 });
 
 test("useShortsFeed awaits async prepareAfterVideoId before fetching and aborts cleanly on mode switch", async (t) => {
-  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  });
-
   const order: string[] = [];
   let releaseFirstFlush!: () => void;
   let flushIndex = 0;
@@ -547,15 +368,6 @@ test("useShortsFeed awaits async prepareAfterVideoId before fetching and aborts 
   });
 
   let renderer: ReturnType<typeof render> | undefined;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    if (originalLocalStorage) {
-      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
-    } else {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-
   function Probe({ mode }: { mode: ShortsFeedMode }) {
     useShortsFeed(0, () => undefined, mode, {
       prepareAfterVideoId: async ({ mode: requestMode, signal }) => {

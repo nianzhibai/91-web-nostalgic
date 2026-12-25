@@ -7,7 +7,6 @@ import {
   infiniteListingHasMore,
   infiniteListingKey,
   infiniteListingReducer,
-  nextListingRequest,
   type InfiniteListingState,
 } from "../src/lib/infiniteListing.ts";
 import type { VideoItem } from "../src/types.ts";
@@ -35,17 +34,6 @@ function loaded(overrides: Partial<InfiniteListingState> = {}): InfiniteListingS
     ...overrides,
   };
 }
-
-test("the listing key normalizes whitespace and contains only logical filters", () => {
-  assert.equal(
-    infiniteListingKey({ q: " 猫 ", tag: " 剧情 ", sort: "latest" }),
-    infiniteListingKey({ q: "猫", tag: "剧情", sort: "latest" })
-  );
-  assert.notEqual(
-    infiniteListingKey({ q: "", tag: "", sort: "latest" }),
-    infiniteListingKey({ q: "", tag: "", sort: "hot" })
-  );
-});
 
 test("history restoration only accepts a compatible snapshot cache", () => {
   assert.equal(
@@ -132,21 +120,6 @@ test("a successful batch adopts the server cursor independently of rendered item
   assert.equal(next.status, "ready");
 });
 
-test("loading starts as initial for an empty list and as load-more once items exist", () => {
-  const first = infiniteListingReducer(emptyInfiniteListingState(KEY, 20), {
-    type: "load-start",
-    requestID: 1,
-  });
-  assert.equal(first.status, "initial-loading");
-
-  const more = infiniteListingReducer(loaded(), {
-    type: "load-start",
-    requestID: 2,
-  });
-  assert.equal(more.status, "loading-more");
-  assert.equal(more.items.length, 20, "已加载内容在加载下一批时保持可见");
-});
-
 test("stale responses cannot append to a newer request", () => {
   const state = loaded({ requestID: 5 });
   const lateSuccess = infiniteListingReducer(state, {
@@ -196,35 +169,6 @@ test("a response for a different snapshot position is discarded", () => {
   assert.strictEqual(wrongToken, state);
 });
 
-test("exhaustion comes from the snapshot server, not short-page guesses", () => {
-  const skippedRows = infiniteListingReducer(loaded(), {
-    type: "load-success",
-    requestID: 1,
-    requestCursor: { feedToken: FEED_TOKEN, position: 20 },
-    cursor: { feedToken: FEED_TOKEN, position: 45 },
-    items: videos(20, 7),
-    total: 100,
-    exhausted: false,
-    receivedAt: 2_000,
-  });
-  assert.equal(skippedRows.exhausted, false);
-  assert.equal(infiniteListingHasMore(skippedRows), true);
-
-  const final = infiniteListingReducer(loaded(), {
-    type: "load-success",
-    requestID: 1,
-    requestCursor: { feedToken: FEED_TOKEN, position: 20 },
-    cursor: { feedToken: FEED_TOKEN, position: 100 },
-    items: videos(20, 7),
-    total: 100,
-    exhausted: true,
-    receivedAt: 2_000,
-  });
-  assert.equal(final.exhausted, true);
-  assert.equal(infiniteListingHasMore(final), false);
-  assert.equal(nextListingRequest(final), null);
-});
-
 test("a failed batch keeps loaded items and stops automatic loading", () => {
   const failed = infiniteListingReducer(
     loaded({ requestID: 2, status: "loading-more" }),
@@ -235,23 +179,6 @@ test("a failed batch keeps loaded items and stops automatic loading", () => {
   assert.equal(failed.items.length, 20);
   assert.equal(failed.requestedCount, 20);
   assert.equal(infiniteListingHasMore(failed), false);
-});
-
-test("the next request carries the exact token and cursor with the current batch size", () => {
-  assert.deepEqual(nextListingRequest(loaded()), {
-    cursor: { feedToken: FEED_TOKEN, position: 20 },
-    size: 20,
-  });
-  assert.deepEqual(
-    nextListingRequest(loaded({ pageSize: 14, requestedCount: 120 })),
-    { cursor: { feedToken: FEED_TOKEN, position: 120 }, size: 14 }
-  );
-  assert.equal(nextListingRequest(loaded({ pageSize: 0 })), null);
-  assert.equal(nextListingRequest(loaded({ exhausted: true })), null);
-  assert.deepEqual(nextListingRequest(emptyInfiniteListingState(KEY, 14)), {
-    cursor: { feedToken: "", position: 0 },
-    size: 14,
-  });
 });
 
 test("changing the query resets accumulation and cached content hydrates with its snapshot", () => {

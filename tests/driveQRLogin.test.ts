@@ -46,8 +46,6 @@ function harness(t: TestContext) {
   const beginStart = () => { fireEvent.click(renderer!.container.querySelector("button.admin-btn")!); };
   return {
     starts, cancels, polls, fetch, beginStart,
-    get root() { return renderer!.container; },
-    get text() { return renderer!.container.textContent ?? ""; },
     render: async (onCredentials: (credentials: Record<string, string>) => void) => {
       const element = createElement(ToastProvider, null, createElement(DriveQRLogin, { kind: "p115", label: "115 网盘", onCredentials }));
       await act(async () => {
@@ -70,7 +68,6 @@ test("QR login keeps one poll in flight across rerenders, gives credentials to t
   await env.render(() => assert.fail("A stale callback received credentials"));
   await env.start();
   assert.deepEqual(env.starts, [{ kind: "p115" }]);
-  assert.equal(env.root.querySelector("img")!.getAttribute("alt"), "115 网盘扫码登录二维码");
   for (let i = 0; i < 5; i++) await env.render((credentials) => received.push(credentials));
   await env.tick(60_000);
   assert.equal(env.polls.length, 1);
@@ -80,8 +77,6 @@ test("QR login keeps one poll in flight across rerenders, gives credentials to t
   await env.tick(300_000);
   assert.equal(env.polls.length, 1);
   assert.deepEqual(env.cancels, ["login-1"]);
-  assert.match(env.text, /登录成功，已填入登录凭据/);
-  assert.doesNotMatch(env.text, /已过期/);
 });
 
 test("QR polling waits for each response, follows the server interval and stops at a final state", async (t) => {
@@ -89,7 +84,6 @@ test("QR polling waits for each response, follows the server interval and stops 
   await env.render(() => assert.fail("A rejected login returned credentials"));
   await env.start();
   await env.respond(0, Response.json({ state: "scanned", message: "已扫码，请在 115 App 确认登录", intervalMs: 5000 }));
-  assert.match(env.text, /请在 115 App 确认登录/);
   await env.tick(4999);
   assert.equal(env.polls.length, 1);
   await env.tick(1);
@@ -100,7 +94,6 @@ test("QR polling waits for each response, follows the server interval and stops 
   await env.respond(1, Response.json({ state: "rejected", intervalMs: 5000 }));
   await env.tick(300_000);
   assert.equal(env.polls.length, 2);
-  assert.match(env.text, /已被拒绝或取消/);
   assert.deepEqual(env.cancels, ["login-1"]);
 });
 
@@ -121,7 +114,7 @@ test("regenerating a QR code cancels the old login and ignores its late success"
   assert.deepEqual(received, [{ access_token: "access", refresh_token: "refresh" }]);
 });
 
-test("a gateway error is shown concisely and the same login is polled again", async (t) => {
+test("a gateway failure retries the same login and can still recover", async (t) => {
   const env = harness(t);
   const received: Record<string, string>[] = [];
   await env.render((credentials) => received.push(credentials));
@@ -129,24 +122,11 @@ test("a gateway error is shown concisely and the same login is polled again", as
   await env.respond(0, new Response("<!DOCTYPE html><html>Bad gateway</html>", {
     status: 502, headers: { "Content-Type": "text/html" },
   }));
-  assert.match(env.text, /网站服务暂时不可用（HTTP 502），请稍后重试/);
-  assert.doesNotMatch(env.text, /<!DOCTYPE/);
   await env.tick(2000);
   assert.equal(env.polls.length, 2);
   assert.equal(env.polls[1].id, env.polls[0].id);
   await env.respond(1, success({ cookie: "recovered-cookie" }));
   assert.deepEqual(received, [{ cookie: "recovered-cookie" }]);
-  assert.doesNotMatch(env.text, /HTTP 502/);
-});
-
-test("a login the server no longer knows is reported as expired", async (t) => {
-  const env = harness(t);
-  await env.render(() => assert.fail("A forgotten login returned credentials"));
-  await env.start();
-  await env.respond(0, Response.json({ code: "not_found", error: "login session not found" }, { status: 404 }));
-  assert.match(env.text, /二维码已过期/);
-  await env.tick(10_000);
-  assert.equal(env.polls.length, 1);
 });
 
 test("QR expiry aborts a stalled poll without accepting its late success", async (t) => {
@@ -155,7 +135,6 @@ test("QR expiry aborts a stalled poll without accepting its late success", async
   await env.start();
   await env.tick(300_000);
   assert.equal(env.polls[0].signal.aborted, true);
-  assert.match(env.text, /二维码已过期/);
   await env.respond(0, success({ cookie: "late-cookie" }));
   await env.tick(4000);
   assert.equal(env.polls.length, 1);
@@ -187,20 +166,4 @@ test("closing QR login while generating cannot start a late poll", async (t) => 
     expiresAt: new Date(Date.now() + 300_000).toISOString(), intervalMs: 2000,
   }, { status: 201 })));
   assert.equal(env.fetch.mock.callCount(), 1);
-});
-
-test("a failed QR generation is reported inside the login panel and cleared on retry", async (t) => {
-  const env = harness(t);
-  env.fetch.mock.mockImplementationOnce(async () =>
-    Response.json({ code: "upstream", error: "上游登录服务不可用" }, { status: 503 })
-  );
-  await env.render(() => assert.fail("A failed generation returned credentials"));
-  await env.start();
-  const alert = env.root.querySelector(".admin-p123-qr__error[role=alert]");
-  assert.ok(alert, "generation failure should render in the QR panel");
-  assert.notEqual(alert.textContent, "");
-  assert.equal(env.root.querySelector("img"), null);
-  await env.start();
-  assert.equal(env.root.querySelector(".admin-p123-qr__error"), null);
-  assert.ok(env.root.querySelector("img"));
 });

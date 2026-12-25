@@ -50,16 +50,31 @@ function setup(t: TestContext) {
   let register: ReturnType<typeof useShortsKeyboard>["registerKeyboardLikeHandler"] = () => {};
   const likeButton = { clicks: 0, click() { this.clicks++; } };
   const dislikeButton = { clicks: 0, click() { this.clicks++; } };
+  const shortcutActions = new Map<string, {
+    clicks: number;
+    disabled: boolean;
+    ariaDisabled: boolean;
+    matches: (selector: string) => boolean;
+    getAttribute: (name: string) => string | null;
+    click: () => void;
+  }>();
+  const controlCalls = { autoAdvance: 0, clearScreen: 0, fullscreen: 0 };
 
-  const options: ShortsKeyboardOptions = {
+  let options: ShortsKeyboardOptions = {
     containerRef: {
       current: {
-        querySelector: (selector: string) =>
-          selector.includes("[data-shorts-like]")
+        querySelector: (selector: string) => {
+          const shortcut = /data-shorts-shortcut="([A-Z])"/.exec(selector)?.[1];
+          if (shortcut) {
+            const index = /data-index="(\d+)"/.exec(selector)?.[1];
+            return shortcutActions.get(`${index}:${shortcut}`) ?? null;
+          }
+          return selector.includes("[data-shorts-like]")
             ? likeButton
             : selector.includes("[data-shorts-dislike]")
               ? dislikeButton
-              : null,
+              : null;
+        },
       } as unknown as HTMLDivElement,
     },
     activeIndexRef,
@@ -73,6 +88,10 @@ function setup(t: TestContext) {
       else paused.delete(index);
     },
     onToggleMute: () => { mutes++; },
+    onToggleAutoAdvance: () => { controlCalls.autoAdvance++; },
+    onToggleClearScreen: () => { controlCalls.clearScreen++; },
+    onToggleFullscreen: () => { controlCalls.fullscreen++; },
+    enableSidebarShortcuts: true,
     showHud: () => {},
     isWindowsShortsPlatform: true,
   };
@@ -99,10 +118,24 @@ function setup(t: TestContext) {
   }
 
   return {
-    keys, videos, activeIndexRef, steps, paused, likeButton, dislikeButton,
+    keys, videos, activeIndexRef, steps, paused, likeButton, dislikeButton, controlCalls,
     get mutes() { return mutes; },
     get preview() { return preview; },
     get fastKey() { return fastKey; },
+    addShortcutAction(index: number, code: string) {
+      const action = {
+        clicks: 0, disabled: false, ariaDisabled: false,
+        matches(selector: string) { return selector === ":disabled" && this.disabled; },
+        getAttribute(name: string) { return name === "aria-disabled" && this.ariaDisabled ? "true" : null; },
+        click() { this.clicks++; },
+      };
+      shortcutActions.set(`${index}:${code}`, action);
+      return action;
+    },
+    update(next: Partial<ShortsKeyboardOptions>) {
+      options = { ...options, ...next };
+      act(() => { renderer.rerender(createElement(Probe)); });
+    },
     registerLike(itemKey: string, handler: () => void) {
       act(() => register(itemKey, handler));
     },
@@ -212,4 +245,34 @@ test("L and U trigger active like and dislike buttons once per key press", t => 
   h.press("U", { repeat: true });
   assert.equal(h.likeButton.clicks, 1);
   assert.equal(h.dislikeButton.clicks, 1);
+});
+
+test("desktop and sidebar shortcuts respect editable focus, disabled state, and availability", t => {
+  const h = setup(t);
+  const share = h.addShortcutAction(0, "S");
+  assert.equal(h.press("k").defaultPrevented, true);
+  h.press("K", { repeat: true });
+  assert.equal(h.press("s").defaultPrevented, true);
+  h.press("S", { repeat: true });
+  assert.equal(h.controlCalls.autoAdvance, 1);
+  assert.equal(share.clicks, 1);
+
+  share.ariaDisabled = true;
+  assert.equal(h.press("S").defaultPrevented, false);
+  assert.equal(share.clicks, 1);
+  share.ariaDisabled = false;
+
+  const input = document.createElement("input");
+  document.body.append(input);
+  input.focus();
+  assert.equal(h.press("j").defaultPrevented, false);
+  assert.equal(h.press("s").defaultPrevented, false);
+  assert.equal(h.press("ArrowDown").defaultPrevented, false);
+  input.blur();
+
+  h.update({ onToggleFullscreen: undefined, enableSidebarShortcuts: false });
+  assert.equal(h.press("h").defaultPrevented, false);
+  assert.equal(h.press("s").defaultPrevented, false);
+  assert.deepEqual(h.controlCalls, { autoAdvance: 1, clearScreen: 0, fullscreen: 0 });
+  assert.equal(share.clicks, 1);
 });

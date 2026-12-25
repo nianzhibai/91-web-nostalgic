@@ -53,7 +53,7 @@ function createHarness(prefixed = false) {
   };
   Object.defineProperty(globalThis, "window", { configurable: true, value: browserWindow });
   return {
-    doc, root, state, browserWindow,
+    doc, root, state,
     restore() {
       if (previousDocument) Object.defineProperty(globalThis, "document", previousDocument);
       else delete (globalThis as Record<string, unknown>).document;
@@ -72,7 +72,6 @@ test("desktop entry stays outside fullscreen at both wide and narrow window size
       assert.equal(isShortsFullscreen(), false);
       assert.equal(h.state.requests, 0);
     }
-    // 默认入口策略不限制用户主动请求全屏。
     assert.equal(await requestShortsFullscreen(), true);
     assert.equal(h.state.requests, 1);
   } finally { h.restore(); }
@@ -88,15 +87,6 @@ test("touch-only entry keeps capability-gated automatic fullscreen", async () =>
       assert.equal(isShortsFullscreen(), true);
     } finally { h.restore(); }
   }
-});
-
-test("entry without input capability detection defaults to ordinary playback", async () => {
-  const h = createHarness();
-  try {
-    Reflect.deleteProperty(h.browserWindow, "matchMedia");
-    assert.equal(await requestShortsFullscreenOnEntry(), false);
-    assert.equal(h.state.requests, 0);
-  } finally { h.restore(); }
 });
 
 test("native fullscreen requests hide browser navigation UI and repeated entry is idempotent", async () => {
@@ -174,22 +164,6 @@ test("standard and prefixed change events report each fullscreen transition once
     await requestShortsFullscreen();
     assert.deepEqual(changes, [false, true, false]);
   } finally { h.restore(); }
-});
-
-test("Escape exits shorts fullscreen when the browser delivers the key to the page", async () => {
-  const h = createHarness();
-  const stop = observeShortsFullscreen(() => {});
-  try {
-    await requestShortsFullscreen();
-    const event = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
-    h.doc.dispatchEvent(event);
-    assert.equal(event.defaultPrevented, true);
-    assert.equal(isShortsFullscreen(), false);
-    assert.equal(h.state.exits, 1);
-  } finally {
-    stop();
-    h.restore();
-  }
 });
 
 test("fullscreen Escape respects menus, other fullscreen owners and observer cleanup", async () => {

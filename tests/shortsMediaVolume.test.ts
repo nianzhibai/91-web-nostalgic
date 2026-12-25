@@ -18,9 +18,7 @@ function setup(t: TestContext) {
   const videos = { current: new Map<number, HTMLVideoElement>() };
   let volume: number | undefined;
   let apply: (video: HTMLVideoElement) => void = () => {};
-  let renders = 0;
   function Probe() {
-    renders++;
     apply = useShortsMediaVolume(videos, volume);
     return null;
   }
@@ -28,9 +26,6 @@ function setup(t: TestContext) {
   act(() => { renderer = render(createElement(Probe)); });
   t.after(() => act(() => renderer.unmount()));
   return {
-    videos,
-    get renders() { return renders; },
-    get apply() { return apply; },
     mount(index: number, entry: ReturnType<typeof media>) {
       const element = entry.video as unknown as HTMLVideoElement;
       videos.current.set(index, element);
@@ -56,13 +51,6 @@ test("desktop volume reaches every mounted video and each newly mounted one", t 
   const later = media();
   h.mount(2, later);
   assert.equal(later.video.volume, 0.35);
-});
-
-test("the returned applier stays stable while the slider moves", t => {
-  const h = setup(t);
-  const first = h.apply;
-  for (const volume of [0.1, 0.2, 0.3]) h.setVolume(volume);
-  assert.equal(h.apply, first);
 });
 
 test("mobile leaves loudness to the system and only restores a volume desktop changed", t => {

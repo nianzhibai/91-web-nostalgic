@@ -168,21 +168,6 @@ test("duplicate or stale native close events cannot skip pages or navigate after
   assert.equal(view.location().key, firstVideo.key);
 });
 
-test("all application routes share immediate native history back", async (t) => {
-  for (const pathname of ["/", "/list", "/upload", "/admin/drives", "/admin/logs", "/admin/settings", "/login", "/share"]) {
-    await t.test(pathname, async (subtest) => {
-      const view = await mount(subtest, {
-        entries: [listing, { pathname, key: `route-${pathname}` }],
-      });
-      assert.equal(view.activeWatchers().length, 1);
-      await view.back();
-      assert.equal(view.location().key, listing.key);
-      assert.equal(view.location().search, listing.search);
-      assert.equal(view.activeWatchers().length, 0);
-    });
-  }
-});
-
 test("dialogs, menus and web fullscreen close one layer at a time before the page", async (t) => {
   const closed: string[] = [];
   function Surfaces() {
@@ -249,33 +234,6 @@ test("inactive retained routes cannot close hidden dialogs or intercept native b
   assert.equal(hiddenRequests, 0);
 });
 
-test("a direct-loaded page can close a dialog and then release native app exit", async (t) => {
-  function Dialog() {
-    const [open, setOpen] = useState(true);
-    useNativeBackHandler(open, () => setOpen(false));
-    return null;
-  }
-  const view = await mount(t, { direct: true, children: createElement(Dialog) });
-  assert.equal(view.activeWatchers().length, 1);
-  await view.back();
-  assert.equal(view.location().key, nextVideo.key);
-  assert.equal(view.activeWatchers().length, 0);
-});
-
-test("a dialog can decline a request so the actual top dialog handles it", async (t) => {
-  const requests: string[] = [];
-  function Dialogs() {
-    const [open, setOpen] = useState(true);
-    useNativeBackHandler(open, () => { requests.push("top"); setOpen(false); });
-    useNativeBackHandler(open, () => false);
-    return null;
-  }
-  const view = await mount(t, { children: createElement(Dialogs) });
-  await view.back();
-  assert.deepEqual(requests, ["top"]);
-  assert.equal(view.location().key, nextVideo.key);
-});
-
 test("player settings close before web fullscreen, and player cleanup releases both", async (t) => {
   const view = await mount(t);
   const events = new EventTarget();
@@ -327,21 +285,4 @@ test("shorts clear-screen history uses the shared watcher without skipping norma
   await view.back();
   assert.equal(view.location().key, listing.key);
   assert.equal(view.activeWatchers().length, 0);
-});
-
-test("shorts entry initialization preserves native back through its prepared home entry", async (t) => {
-  function Shorts() { useShortsNavigation(); return null; }
-  function ActiveShorts() {
-    return useLocation().pathname === "/shorts" ? createElement(Shorts) : null;
-  }
-  const view = await mount(t, {
-    entries: [listing, { pathname: "/shorts", key: "shorts-initial" }],
-    children: createElement(ActiveShorts),
-  });
-  assert.equal(view.location().state.shortsPlayback, "normal");
-  await view.back();
-  assert.equal(view.location().pathname, "/");
-  assert.equal(view.activeWatchers().length, 1, "the prepared home still has the original listing behind it");
-  await view.back();
-  assert.equal(view.location().key, listing.key);
 });

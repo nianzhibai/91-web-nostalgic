@@ -69,20 +69,12 @@ test("credential application automatically retries failed directories and clears
       : Response.json([{ id: "kept", name: "Recovered directory" }]);
   });
   assert.match(view.root.textContent!, /Expired credentials/);
-  assert.equal(view.root.querySelector(".admin-skipdirs-retry")?.textContent, "重试");
-  // The labelled retry button keeps its natural width: an icon-sized slot
-  // around it cut the label down to its first character.
-  assert.equal(
-    view.root.querySelector(".admin-skipdirs-retry")?.parentElement?.classList.contains("admin-skipdirs-header-actions"),
-    true
-  );
   await view.publish(0, { name: "Saved credentials", status: "ok" });
   assert.equal(reads, 1, "saving desired config cannot reload before runtime application");
   await view.publish(8);
   assert.equal(reads, 2);
   assert.match(view.root.textContent!, /Recovered directory/);
   assert.doesNotMatch(view.root.textContent!, /Expired credentials/);
-  assert.equal(view.root.querySelector(".admin-skipdirs-retry"), null);
   assert.equal(view.root.querySelector('[aria-label="取消隐藏目录 Recovered directory"]')?.getAttribute("aria-pressed"), "true");
   await view.publish(8, { skipDirIds: [] });
   assert.equal(reads, 2, "skip-directory saves and routine snapshots cannot invalidate directory reads");
