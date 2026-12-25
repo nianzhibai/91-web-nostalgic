@@ -210,7 +210,7 @@ html[data-theme="light"][data-display-mode="standalone"] .main-nav::before {
     margin-left: auto;
   }
 
-  /* Mobile floating glassmorphism card menu */
+  /* Mobile dropdown menu */
   .main-nav.is-open .main-nav__list {
     display: flex;
     position: absolute;
@@ -221,9 +221,7 @@ html[data-theme="light"][data-display-mode="standalone"] .main-nav::before {
     align-items: stretch;
     gap: 4px;
     padding: var(--space-3);
-    background: var(--glass-nav);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    background: var(--bg-surface);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-xl);
