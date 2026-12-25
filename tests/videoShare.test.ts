@@ -1,180 +1,202 @@
+import { act, render, within } from "./helpers/dom";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { StrictMode, createElement } from "react";
+import { waitFor } from "@testing-library/react/pure";
+import { MemoryRouter, useNavigate } from "react-router";
+import Artplayer from "artplayer";
+import SharedVideoPage from "../src/pages/SharedVideoPage";
 
-const appSource = readFileSync(
-  new URL("../src/App.tsx", import.meta.url),
-  "utf8"
-);
-const actionsSource = readFileSync(
-  new URL("../src/components/VideoActions.tsx", import.meta.url),
-  "utf8"
-);
-const dataSource = readFileSync(
-  new URL("../node_modules/@91/client/src/videos.ts", import.meta.url),
-  "utf8"
-);
-const shareClipboardSource = readFileSync(
-  new URL("../src/lib/videoShareClipboard.ts", import.meta.url),
-  "utf8"
-);
-const sharePageSource = readFileSync(
-  new URL("../src/pages/SharedVideoPage.tsx", import.meta.url),
-  "utf8"
-);
-const footerSource = readFileSync(
-  new URL("../src/components/Footer.tsx", import.meta.url),
-  "utf8"
-);
-const shareStylesSource = readFileSync(new URL("../src/styles/share-page.css", import.meta.url), "utf8");
-const baseStylesSource = readFileSync(
-  new URL("../src/styles/base.css", import.meta.url),
-  "utf8"
-);
+for (const name of ["HTMLCanvasElement", "Image"] as const) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: window[name] });
+}
+Object.assign(globalThis, {
+  screen: window.screen,
+  location: window.location,
+});
+Artplayer.LOG_VERSION = false;
+window.HTMLMediaElement.prototype.load = () => {};
+window.HTMLMediaElement.prototype.pause = () => {};
+window.HTMLMediaElement.prototype.play = async () => {};
+window.HTMLMediaElement.prototype.canPlayType = () => "probably";
 
-test("one-time share page is public and claims the fragment token", () => {
-  assert.match(appSource, /path="\/share"/);
-  assert.match(appSource, /<SharedVideoPage \/>/);
-  assert.match(sharePageSource, /location\.hash\.slice\(1\)/);
-  assert.match(sharePageSource, /consumeVideoShare\(token\)/);
-  assert.doesNotMatch(
-    appSource,
-    /path="\/share"[\s\S]{0,180}<RequireAuth>/
+function shareClaim(title = "一次性分享视频") {
+  return {
+    shareId: "share-1",
+    expiresAt: "2026-12-31T00:00:00Z",
+    video: {
+      id: "video-1",
+      title,
+      videoSrc: "/p/share/share-1/stream",
+      poster: "/p/share/share-1/poster",
+      views: 42,
+      likes: 3,
+      dislikes: 0,
+      sourceLabel: "115网盘",
+      publishedAt: "2026-10-01",
+      tags: ["精选"],
+    },
+  };
+}
+
+test("opening /share#<token> posts token in JSON body, strips the fragment, and renders the video", async (t) => {
+  window.history.replaceState(null, "", "/share#secret-token-1");
+  const replaceState = t.mock.method(window.history, "replaceState");
+  t.after(() => {
+    window.history.replaceState(null, "", "/");
+    document.title = "";
+  });
+
+  let resolveClaim!: (response: Response) => void;
+  const requests: Array<{ url: string; method?: string; body?: string }> = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({
+      url: String(input),
+      method: init?.method,
+      body: typeof init?.body === "string" ? init.body : undefined,
+    });
+    return new Promise<Response>((resolve) => {
+      resolveClaim = resolve;
+    });
+  });
+
+  const view = render(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ["/share#secret-token-1"] },
+      createElement(SharedVideoPage)
+    )
   );
-  assert.doesNotMatch(appSource, /path="\/tmp"/);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "/api/share/consume");
+  assert.equal(requests[0].method, "POST");
+  assert.doesNotMatch(requests[0].url, /secret-token-1/);
+  assert.deepEqual(JSON.parse(requests[0].body ?? "{}"), { token: "secret-token-1" });
+  assert.equal(replaceState.mock.callCount(), 0);
+  assert.equal(window.location.hash, "#secret-token-1");
+
+  await act(async () => {
+    resolveClaim(Response.json(shareClaim("一次性分享测试视频")));
+  });
+
+  await view.findByRole("heading", { name: "一次性分享测试视频" });
+  assert.equal(replaceState.mock.callCount(), 1);
+  assert.equal(replaceState.mock.calls[0].arguments[2], "/share");
+  assert.equal(window.location.pathname, "/share");
+  assert.equal(window.location.hash, "");
+  assert.equal(document.title, "一次性分享测试视频 - 视频分享");
+  await waitFor(() => {
+    const video = view.container.querySelector("video");
+    assert.ok(video);
+    assert.equal(video.getAttribute("aria-label"), "一次性分享测试视频");
+    assert.equal(video.getAttribute("src"), "/p/share/share-1/stream");
+  });
 });
 
-test("share page loads subtitles only from the player subtitle menu", () => {
-  const claimBlock = /consumeVideoShare\(token\)([\s\S]*?)\.catch\(/.exec(
-    sharePageSource
+test("duplicate mounts and StrictMode only issue a single /api/share/consume request", async (t) => {
+  t.after(() => {
+    window.history.replaceState(null, "", "/");
+    document.title = "";
+  });
+
+  let resolveFetch!: (response: Response) => void;
+  let fetchCount = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    fetchCount++;
+    return new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+  });
+
+  const view = render(
+    createElement(
+      StrictMode,
+      null,
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/share#dedupe-token"] },
+        createElement(SharedVideoPage),
+        createElement(SharedVideoPage)
+      )
+    )
   );
-  assert.ok(claimBlock);
-  assert.doesNotMatch(claimBlock[1], /fetchSharedVideoSubtitles/);
-  assert.match(
-    sharePageSource,
-    /function loadSubtitles\(\)[\s\S]*?fetchSharedVideoSubtitles\(claim\.shareId\)/
-  );
-  assert.match(sharePageSource, /loadSubtitles=\{loadSubtitles\}/);
+
+  assert.equal(fetchCount, 1);
+
+  await act(async () => {
+    resolveFetch(Response.json(shareClaim("共享领取视频")));
+  });
+
+  const headings = await view.findAllByRole("heading", { name: "共享领取视频" });
+  assert.equal(headings.length, 2);
+  assert.equal(fetchCount, 1);
 });
 
-test("used share page shows the supplied illustration and concise message", () => {
-  assert.match(sharePageSource, /share-link-used\.webp/);
-  assert.match(sharePageSource, /当前链接已失效/);
-  assert.match(sharePageSource, /share-page__state--bare/);
-  assert.doesNotMatch(sharePageSource, /<Link2Off|这个一次性链接已被使用/);
-});
+test("missing token or 404/410 claim renders unavailable alert without leaving stale ready state", async (t) => {
+  t.after(() => {
+    window.history.replaceState(null, "", "/");
+    document.title = "";
+  });
 
-test("share loading state only shows an unframed spinner", () => {
-  assert.match(
-    sharePageSource,
-    /loadState === "loading"[\s\S]*?share-page__state--bare[\s\S]*?share-page__spinner/
-  );
-  assert.doesNotMatch(sharePageSource, /正在领取分享视频|领取成功后/);
-});
+  let fetchCount = 0;
+  let resolveGone!: (response: Response) => void;
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    fetchCount++;
+    const { token } = JSON.parse(String(init?.body ?? "{}")) as { token?: string };
+    if (token === "valid-token") return Response.json(shareClaim("有效分享视频"));
+    if (token === "missing-404") return new Response("not found", { status: 404 });
+    if (token === "used-410") {
+      return new Promise<Response>((resolve) => {
+        resolveGone = resolve;
+      });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
 
-test("share load error has no outer frame or network hint", () => {
-  assert.match(
-    sharePageSource,
-    /loadState === "error"[\s\S]*?share-page__state--bare[\s\S]*?src=\{linkUsedImage\}[\s\S]*?暂时无法加载/
+  const missingView = render(
+    createElement(MemoryRouter, { initialEntries: ["/share"] }, createElement(SharedVideoPage))
   );
-  assert.doesNotMatch(sharePageSource, /网络连接可能不稳定/);
-  assert.doesNotMatch(sharePageSource, /重新加载/);
-  assert.doesNotMatch(sharePageSource, /RefreshCw/);
-});
+  const missingAlert = await within(missingView.getByRole("main")).findByRole("alert");
+  assert.match(missingAlert.textContent ?? "", /当前链接已失效/);
+  assert.equal(fetchCount, 0);
+  missingView.unmount();
 
-test("loading, unavailable, and error share states are centered in the page", () => {
-  assert.match(
-    sharePageSource,
-    /loadState === "loading" \|\|[\s\S]*?loadState === "unavailable" \|\|[\s\S]*?loadState === "error"[\s\S]*?share-page__main--centered/
+  const notFoundView = render(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ["/share#missing-404"] },
+      createElement(SharedVideoPage)
+    )
   );
-});
+  const notFoundAlert = await within(notFoundView.getByRole("main")).findByRole("alert");
+  assert.match(notFoundAlert.textContent ?? "", /当前链接已失效/);
+  notFoundView.unmount();
 
-test("share page fits the visible mobile viewport without a forced scrollbar", () => {
-  assert.match(
-    shareStylesSource,
-    /\.share-page\s*\{[\s\S]*?min-height:\s*100dvh;/
-  );
-  assert.match(baseStylesSource, /html\s*\{[\s\S]*?overflow-y:\s*auto;/);
-  assert.doesNotMatch(baseStylesSource, /html\s*\{[\s\S]*?overflow-y:\s*scroll;/);
-});
+  let navigateTo!: (to: string) => void;
+  function Harness() {
+    navigateTo = useNavigate();
+    return createElement(SharedVideoPage);
+  }
 
-test("share header logo aligns with the video content and clears the safe area", () => {
-  assert.match(
-    shareStylesSource,
-    /\.share-page\s*\{\s*--share-page-content-max:\s*1040px;/
+  const transitionView = render(
+    createElement(MemoryRouter, { initialEntries: ["/share#valid-token"] }, createElement(Harness))
   );
-  assert.match(
-    shareStylesSource,
-    /\.share-page__header\s*\{[\s\S]*?padding-top:\s*env\(safe-area-inset-top, 0px\);/
-  );
-  assert.match(
-    shareStylesSource,
-    /\.share-page__header-inner\s*\{\s*max-width:\s*var\(--share-page-content-max\);/
-  );
-  assert.match(
-    shareStylesSource,
-    /\.share-page__main\s*\{[\s\S]*?max-width:\s*var\(--share-page-content-max\);/
-  );
-});
+  await transitionView.findByRole("heading", { name: "有效分享视频" });
 
-test("the share page uses the shared footer with a project repository link", () => {
-  assert.match(sharePageSource, /import \{ Footer \} from "@\/components\/Footer"/);
-  assert.match(sharePageSource, /<Footer \/>/);
-  assert.match(
-    footerSource,
-    /href="https:\/\/github\.com\/nianzhibai\/91"[\s\S]*?>\s*© \{new Date\(\)\.getFullYear\(\)\} 91\s*<\/a>/
-  );
-  assert.doesNotMatch(shareStylesSource, /\.share-page__footer/);
-});
+  await act(async () => {
+    navigateTo("/share#used-410");
+  });
+  assert.equal(transitionView.queryByRole("heading", { name: "有效分享视频" }), null);
+  assert.equal(transitionView.container.querySelector("video"), null);
+  assert.ok(transitionView.container.querySelector('[aria-busy="true"]'));
 
-test("share creation copies a newly generated one-time URL", () => {
-  assert.match(actionsSource, /createAndCopyVideoShare\(video\.id\)/);
-  assert.match(shareClipboardSource, /createVideoShare\(videoID\)/);
-  assert.match(actionsSource, /生成并复制一次性分享链接/);
-  assert.match(actionsSource, /<Share2 size=\{16\} \/>/);
-  assert.match(actionsSource, /:\s*"分享"\}/);
-  assert.doesNotMatch(actionsSource, /:\s*"一次性分享"\}/);
-  assert.match(shareClipboardSource, /navigator\.clipboard\?\.writeText/);
-  assert.match(shareClipboardSource, /document\.execCommand\("copy"\)/);
-  assert.match(actionsSource, /scheduleShareStateReset\(1500\)/);
-});
-
-test("share feedback stays on the share button and is announced politely", () => {
-  assert.match(actionsSource, /shareState === "copied"\s*\? "链接已复制"/);
-  assert.match(actionsSource, /shareState === "copy-ready"\s*\? "再次点击复制"/);
-  assert.match(actionsSource, /<span className="sr-only" role="status" aria-live="polite">/);
-  assert.match(actionsSource, /"已复制一次性分享链接"/);
-  assert.doesNotMatch(actionsSource, /show\("已复制一次性分享链接"|show\("请再次点击分享按钮"|"分享失败，请重试", "error"\)/);
-  assert.doesNotMatch(actionsSource, /vd-share-toast|createPortal|matchMedia/);
-  assert.doesNotMatch(shareStylesSource, /vd-share-toast/);
-});
-
-test("iOS starts deferred clipboard writing before awaiting share creation", () => {
-  assert.match(
-    shareClipboardSource,
-    /const shareURLPromise = createVideoShare\(videoID\)[\s\S]*?const clipboardWrite = startShareClipboardWrite\(shareURLPromise\);[\s\S]*?await Promise\.all/
-  );
-  assert.match(
-    shareClipboardSource,
-    /new ClipboardItem\(\{ "text\/plain": textBlob \}\)/
-  );
-  assert.match(
-    shareClipboardSource,
-    /valuePromise\.then\([\s\S]*?new Blob\(\[value\], \{ type: "text\/plain" \}\)/
-  );
-  assert.match(actionsSource, /pendingShareURL\.current = result\.url/);
-  assert.match(actionsSource, /copyExistingVideoShareURL\(pendingShareURL\.current\)/);
-});
-
-test("share claim token stays out of the request URL and duplicate effects share one promise", () => {
-  assert.match(dataSource, /post<VideoShareClaim>\("\/api\/share\/consume", \{ token \}\)/);
-  assert.match(dataSource, /const pendingVideoShareClaims = new Map/);
-  assert.match(dataSource, /const existing = pendingVideoShareClaims\.get\(token\)/);
-  assert.doesNotMatch(dataSource, /api\/share\/\$\{encodeURIComponent\(token\)\}/);
-});
-
-test("successful claim removes the one-time token from the address bar", () => {
-  assert.match(sharePageSource, /window\.history\.replaceState/);
-  assert.doesNotMatch(sharePageSource, /请勿刷新或关闭当前页面/);
-  assert.doesNotMatch(sharePageSource, /你可以在24小时内反复观看当前视频/);
+  await act(async () => {
+    resolveGone(new Response("gone", { status: 410 }));
+  });
+  const goneAlert = await within(transitionView.getByRole("main")).findByRole("alert");
+  assert.match(goneAlert.textContent ?? "", /当前链接已失效/);
+  assert.equal(transitionView.queryByRole("heading", { name: "有效分享视频" }), null);
+  assert.equal(transitionView.container.querySelector("video"), null);
+  assert.equal(document.title, "分享链接已失效");
 });

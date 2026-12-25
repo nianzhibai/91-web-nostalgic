@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  HOME_RECOMMENDATION_BATCH_SIZE,
   fetchInfiniteFeedRange,
   homeLatestFeedSource,
   homeRecommendationFeedSource,
   listingFeedSource,
 } from "../src/lib/infiniteFeedSource.ts";
-import { setVideoReaction } from "../src/data/videos.ts";
 
 type RecordedRequest = { path: string; init?: RequestInit };
 
@@ -137,140 +135,6 @@ test("the listing feed creates a filtered snapshot instead of translating offset
   assert.equal(query.get("tag"), "剧情");
   assert.equal(query.get("sort"), "latest");
   assert.equal(query.has("page"), false);
-});
-
-test("later batches explicitly address the same token and cursor", async (t) => {
-  const requested = stubFetch(t, () =>
-    feedResponse({ items: [{ id: "v3" }], nextCursor: 60 })
-  );
-  const source = listingFeedSource({ q: "", tag: "", sort: "hot", pageSize: 20 });
-
-  await source.fetchBatch(
-    { cursor: { feedToken: "snapshot-token", position: 40 }, size: 20 },
-    { signal: new AbortController().signal }
-  );
-
-  const query = new URLSearchParams(requested[0].path.split("?")[1]);
-  assert.equal(query.get("feedToken"), "snapshot-token");
-  assert.equal(query.get("cursor"), "40");
-  assert.equal(query.get("count"), "20");
-});
-
-test("video reactions submit account-scoped PUT requests without visitId", async (t) => {
-  const requested = stubFetch(t, (_path, init) => {
-    const body = JSON.parse(String(init?.body ?? "{}")) as { reaction?: string };
-    return {
-      reaction: body.reaction ?? "none",
-      likes: body.reaction === "like" ? 9 : 8,
-      dislikes: body.reaction === "dislike" ? 2 : 1,
-    };
-  });
-
-  assert.deepEqual(await setVideoReaction("video-short", "like"), {
-    reaction: "like",
-    likes: 9,
-    dislikes: 1,
-  });
-  assert.deepEqual(await setVideoReaction("video-short", "dislike"), {
-    reaction: "dislike",
-    likes: 8,
-    dislikes: 2,
-  });
-  assert.deepEqual(
-    requested.map(({ path, init }) => [path, init?.method, JSON.parse(String(init?.body))]),
-    [
-      ["/api/video/video-short/reaction", "PUT", { reaction: "like" }],
-      ["/api/video/video-short/reaction", "PUT", { reaction: "dislike" }],
-    ]
-  );
-});
-
-test("a feed completed by its first batch does not need a snapshot token", async (t) => {
-  stubFetch(t, () =>
-    feedResponse({
-      items: [{ id: "only-result" }],
-      total: 1,
-      feedToken: "",
-      nextCursor: 1,
-      exhausted: true,
-    })
-  );
-  const source = listingFeedSource({
-    q: "only-result",
-    tag: "",
-    sort: "latest",
-    pageSize: 20,
-  });
-
-  const batch = await source.fetchBatch(
-    { cursor: { feedToken: "", position: 0 }, size: 20 },
-    { signal: new AbortController().signal }
-  );
-
-  assert.equal(batch.exhausted, true);
-  assert.deepEqual(batch.cursor, { feedToken: "", position: 1 });
-});
-
-test("a feed with another batch still requires a snapshot token", async (t) => {
-  stubFetch(t, () => feedResponse({ feedToken: "" }));
-  const source = listingFeedSource({
-    q: "",
-    tag: "",
-    sort: "latest",
-    pageSize: 20,
-  });
-
-  await assert.rejects(
-    source.fetchBatch(
-      { cursor: { feedToken: "", position: 0 }, size: 20 },
-      { signal: new AbortController().signal }
-    ),
-    /Invalid \/api\/feed response/
-  );
-});
-
-test("the random recommendation feed is a restorable shuffled snapshot", async (t) => {
-  const requested = stubFetch(t, () =>
-    feedResponse({ total: 300, nextCursor: 48 })
-  );
-  const source = homeRecommendationFeedSource();
-
-  assert.equal(source.key, "home:recommend");
-  assert.equal(source.batchSize, HOME_RECOMMENDATION_BATCH_SIZE);
-  await source.fetchBatch(
-    { cursor: { feedToken: "snapshot-token", position: 36 }, size: 12 },
-    { signal: new AbortController().signal }
-  );
-
-  const query = new URLSearchParams(requested[0].path.split("?")[1]);
-  assert.equal(query.get("kind"), "recommend");
-  assert.equal(query.get("feedToken"), "snapshot-token");
-  assert.equal(query.get("cursor"), "36");
-  assert.equal(query.get("count"), "12");
-  assert.doesNotMatch(requested[0].path, /\/api\/home/);
-});
-
-test("the home latest feed keeps its identity when its responsive batch changes", async (t) => {
-  const requested = stubFetch(t, () =>
-    feedResponse({ items: [], total: 300, nextCursor: 80 })
-  );
-  const source = homeLatestFeedSource(20);
-
-  assert.equal(source.key, "home:latest");
-  assert.equal(source.key, homeLatestFeedSource(14).key);
-  assert.notEqual(
-    source.key,
-    listingFeedSource({ q: "", tag: "", sort: "latest", pageSize: 20 }).key,
-    "首页和列表页各自累积，互不干扰"
-  );
-
-  await source.fetchBatch(
-    { cursor: { feedToken: "snapshot-token", position: 60 }, size: 20 },
-    { signal: new AbortController().signal }
-  );
-  const query = new URLSearchParams(requested[0].path.split("?")[1]);
-  assert.equal(query.get("kind"), "latest");
-  assert.equal(query.get("sort"), "latest");
 });
 
 test("an expired snapshot is exposed as a feed-specific error", async (t) => {

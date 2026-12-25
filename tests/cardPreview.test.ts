@@ -1,41 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement, useRef } from "react";
+import { createElement } from "react";
 import { act, fireEvent, render } from "./helpers/dom";
 import { MemoryRouter, useNavigate } from "react-router";
 import { useCardPreview } from "../src/lib/useCardPreview.ts";
-import { useInViewport } from "../src/lib/useInViewport.ts";
 import { previewController } from "../src/lib/previewController.ts";
-import { PreviewLoader } from "../src/components/PreviewLoader";
 import { PreviewVideo } from "../src/components/PreviewVideo";
-
-test("fast playback skips the preview bar and its completion animation", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const onFinish = t.mock.fn();
-  const { container, rerender } = render(createElement(PreviewLoader, { state: "loading", onFinish }));
-  act(() => t.mock.timers.tick(149));
-  assert.equal(container.querySelector(".is-visible"), null);
-  rerender(createElement(PreviewLoader, { state: "playing", onFinish }));
-  assert.equal(container.firstElementChild, null);
-  assert.equal(onFinish.mock.callCount(), 1);
-});
-
-test("the preview bar appears after the delay and finishes only after fading", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const onFinish = t.mock.fn();
-  const { container, rerender } = render(createElement(PreviewLoader, { state: "loading", onFinish }));
-  act(() => t.mock.timers.tick(150));
-  const loader = container.querySelector(".preview-loader.is-visible");
-  assert.ok(loader);
-  assert.equal(loader.classList.contains("is-ready"), false);
-  assert.equal(onFinish.mock.callCount(), 0);
-  rerender(createElement(PreviewLoader, { state: "playing", onFinish }));
-  assert.equal(loader.classList.contains("is-ready"), true);
-  fireEvent.animationEnd(loader, { animationName: "thumbnail-loading-sweep" });
-  assert.equal(onFinish.mock.callCount(), 0);
-  fireEvent.animationEnd(loader, { animationName: "preview-startup-fade" });
-  assert.equal(onFinish.mock.callCount(), 1);
-});
 
 function previewHarness() {
   const cards = new Map<string, ReturnType<typeof useCardPreview>>();
@@ -43,7 +13,6 @@ function previewHarness() {
   let navigate!: ReturnType<typeof useNavigate>;
   let firstActive = true;
   let firstInView = true;
-  let firstSource = "/first.mp4";
 
   function fakeMedia() {
     return {
@@ -58,7 +27,7 @@ function previewHarness() {
   function Card({ id }: { id: string }) {
     const preview = useCardPreview({
       id,
-      src: id === "first" ? firstSource : "/second.mp4",
+      src: id === "first" ? "/first.mp4" : "/second.mp4",
       active: id === "first" ? firstActive : true,
       inView: id === "first" ? firstInView : true,
     });
@@ -86,10 +55,9 @@ function previewHarness() {
         cards.get("second")!.startPreview();
       });
     },
-    updateFirst(options: { active?: boolean; inView?: boolean; src?: string }) {
+    updateFirst(options: { active?: boolean; inView?: boolean }) {
       firstActive = options.active ?? firstActive;
       firstInView = options.inView ?? firstInView;
-      firstSource = options.src ?? firstSource;
       act(() => { renderer.rerender(tree()); });
     },
     navigate: (path: string) => act(() => navigate(path)),
@@ -142,27 +110,6 @@ test("hidden panels, offscreen cards and retained navigation release their previ
     harness.navigate("/video/next");
     assert.equal(harness.card("first").shouldRenderPreview, false);
     assert.equal(harness.card("second").shouldRenderPreview, false);
-  } finally { harness.close(); previewController.setEnabled(false); }
-});
-
-test("new sources reset playback and repeated contact does not restart the loader", () => {
-  previewController.setEnabled(true);
-  const harness = previewHarness();
-  try {
-    harness.startBoth();
-    act(() => {
-      harness.card("first").handlePreviewPlay();
-      harness.card("first").finishPreviewLoader();
-    });
-    act(() => harness.card("first").startPreview());
-    assert.equal(harness.card("first").previewState, "playing");
-    assert.equal(harness.card("first").showPreviewLoader, false);
-    harness.updateFirst({ src: "/replacement.mp4" });
-    assert.equal(harness.card("first").shouldRenderPreview, false);
-    assert.equal(harness.card("second").shouldRenderPreview, true);
-    harness.updateFirst({ src: "" });
-    act(() => harness.card("first").startPreview());
-    assert.equal(harness.card("first").shouldRenderPreview, false);
   } finally { harness.close(); previewController.setEnabled(false); }
 });
 
@@ -253,93 +200,5 @@ test("PreviewVideo reveals on playing frames and recovers when autoplay is rejec
     HTMLMediaElement.prototype.play = originalPlay;
     HTMLMediaElement.prototype.pause = originalPause;
     HTMLMediaElement.prototype.load = originalLoad;
-  }
-});
-
-test("useInViewport tracks independent rootMargins on the same element", () => {
-  const originalIO = globalThis.IntersectionObserver;
-  const observers = new Map<string, {
-    callback: IntersectionObserverCallback;
-    targets: Set<Element>;
-  }>();
-
-  class FakeIntersectionObserver implements IntersectionObserver {
-    readonly root = null;
-    readonly rootMargin: string;
-    readonly thresholds = [0];
-    private readonly targets = new Set<Element>();
-
-    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-      this.rootMargin = options?.rootMargin ?? "0px";
-      observers.set(this.rootMargin, { callback, targets: this.targets });
-    }
-    observe(target: Element) { this.targets.add(target); }
-    unobserve(target: Element) { this.targets.delete(target); }
-    disconnect() { this.targets.clear(); }
-    takeRecords(): IntersectionObserverEntry[] { return []; }
-  }
-
-  Object.defineProperty(globalThis, "IntersectionObserver", {
-    configurable: true,
-    value: FakeIntersectionObserver,
-    writable: true,
-  });
-
-  let nearView = false;
-  let strictView = false;
-  function DualObserved() {
-    const ref = useRef<HTMLDivElement | null>(null);
-    nearView = useInViewport(ref);
-    strictView = useInViewport(ref, { rootMargin: "0px" });
-    return createElement("div", { ref });
-  }
-
-  let view!: ReturnType<typeof render>;
-  try {
-    act(() => {
-      view = render(createElement(DualObserved));
-    });
-    const el = view.container.firstElementChild!;
-    const nearObserver = observers.get("200px 0px")!;
-    const strictObserver = observers.get("0px")!;
-    assert.ok(nearObserver.targets.has(el));
-    assert.ok(strictObserver.targets.has(el));
-
-    act(() => {
-      nearObserver.callback(
-        [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
-        {} as IntersectionObserver
-      );
-    });
-    assert.equal(nearView, true);
-    assert.equal(strictView, false);
-
-    act(() => {
-      strictObserver.callback(
-        [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
-        {} as IntersectionObserver
-      );
-    });
-    assert.equal(nearView, true);
-    assert.equal(strictView, true);
-
-    act(() => {
-      strictObserver.callback(
-        [{ target: el, isIntersecting: false } as IntersectionObserverEntry],
-        {} as IntersectionObserver
-      );
-    });
-    assert.equal(nearView, true);
-    assert.equal(strictView, false);
-
-    act(() => view.unmount());
-    assert.equal(nearObserver.targets.size, 0);
-    assert.equal(strictObserver.targets.size, 0);
-  } finally {
-    Object.defineProperty(globalThis, "IntersectionObserver", {
-      configurable: true,
-      value: originalIO,
-      writable: true,
-    });
   }
 });

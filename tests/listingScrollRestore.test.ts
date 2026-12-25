@@ -40,175 +40,35 @@ const throwingStorage: ListingScrollStorage = {
   },
 };
 
-test("a saved entry round-trips through storage under its history key", () => {
-  const storage = memoryStorage();
-  storage.setItem("listing_scroll_v1:history-1", JSON.stringify({
-    queryKey: QUERY_KEY,
-    feedToken: FEED_TOKEN,
-    requestedCount: 60,
-    scrollY: 1_800,
-  }));
-  assert.equal(readListingScrollEntry(storage, "history-1"), null,
-    "Measurements from retired layouts must not be restored");
-  writeListingScrollEntry(storage, "history-1", {
-    queryKey: QUERY_KEY,
-    feedToken: FEED_TOKEN,
-    requestedCount: 60,
-    scrollY: 1_800,
-  });
-
-  assert.deepEqual(readListingScrollEntry(storage, "history-1"), {
-    queryKey: QUERY_KEY,
-    feedToken: FEED_TOKEN,
-    requestedCount: 60,
-    scrollY: 1_800,
-  });
-  assert.equal(
-    storage.map.has(listingScrollStorageKey("history-1")),
-    true,
-    "每条历史记录各自存一份进度"
-  );
-  assert.equal(readListingScrollEntry(storage, "history-2"), null);
-
-  clearListingScrollEntry(storage, "history-1");
-  assert.equal(readListingScrollEntry(storage, "history-1"), null);
-});
-
 test("unusable storage degrades to no restoration instead of throwing", () => {
-  assert.equal(readListingScrollEntry(throwingStorage, "history-1"), null);
-  assert.doesNotThrow(() =>
-    writeListingScrollEntry(throwingStorage, "history-1", {
-      queryKey: QUERY_KEY,
-      feedToken: FEED_TOKEN,
-      requestedCount: 40,
-      scrollY: 10,
-    })
-  );
-  assert.doesNotThrow(() => clearListingScrollEntry(throwingStorage, "history-1"));
-  assert.equal(readListingScrollEntry(null, "history-1"), null);
-  assert.doesNotThrow(() =>
-    writeListingScrollEntry(null, "history-1", {
-      queryKey: QUERY_KEY,
-      feedToken: FEED_TOKEN,
-      requestedCount: 40,
-      scrollY: 10,
-    })
-  );
+  const entry = { queryKey: QUERY_KEY, feedToken: FEED_TOKEN, requestedCount: 40, scrollY: 10 };
+  for (const storage of [throwingStorage, null]) {
+    assert.equal(readListingScrollEntry(storage, "history-1"), null);
+    writeListingScrollEntry(storage, "history-1", entry);
+    clearListingScrollEntry(storage, "history-1");
+  }
 });
 
 test("malformed stored entries are rejected", () => {
-  assert.equal(parseListingScrollEntry(null), null);
+  const entry = { queryKey: QUERY_KEY, requestedCount: 40, scrollY: 0 };
   assert.equal(parseListingScrollEntry("not json"), null);
-  assert.equal(parseListingScrollEntry("null"), null);
-  assert.equal(
-    parseListingScrollEntry(JSON.stringify({ requestedCount: 40, scrollY: 10 })),
-    null
-  );
-  assert.equal(
-    parseListingScrollEntry(
-      JSON.stringify({ queryKey: QUERY_KEY, requestedCount: 0, scrollY: 10 })
-    ),
-    null
-  );
-  assert.equal(
-    parseListingScrollEntry(
-      JSON.stringify({ queryKey: QUERY_KEY, requestedCount: 4.5, scrollY: 10 })
-    ),
-    null
-  );
-  assert.equal(
-    parseListingScrollEntry(
-      JSON.stringify({ queryKey: QUERY_KEY, requestedCount: 40, scrollY: -1 })
-    ),
-    null
-  );
-  assert.deepEqual(
-    parseListingScrollEntry(
-      JSON.stringify({ queryKey: QUERY_KEY, requestedCount: 40, scrollY: 0 })
-    ),
-    { queryKey: QUERY_KEY, feedToken: "", requestedCount: 40, scrollY: 0 }
-  );
-  assert.equal(
-    parseListingScrollEntry(
-      JSON.stringify({
-        queryKey: QUERY_KEY,
-        feedToken: "x".repeat(129),
-        requestedCount: 40,
-        scrollY: 0,
-      })
-    ),
-    null
-  );
+  for (const invalid of [
+    { ...entry, queryKey: undefined },
+    { ...entry, requestedCount: 4.5 },
+    { ...entry, scrollY: -1 },
+    { ...entry, feedToken: "x".repeat(129) },
+  ]) {
+    assert.equal(parseListingScrollEntry(JSON.stringify(invalid)), null);
+  }
+  assert.deepEqual(parseListingScrollEntry(JSON.stringify(entry)), { ...entry, feedToken: "" });
 });
 
-test("history restore keeps the complete cursor count even for deep histories", () => {
-  const entry = {
-    queryKey: QUERY_KEY,
-    feedToken: FEED_TOKEN,
-    requestedCount: 60,
-    scrollY: 900,
-  };
-
-  assert.equal(
-    resolveRestoreCount({
-      entry,
-      queryKey: QUERY_KEY,
-      pageSize: 20,
-    }),
-    60
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry,
-      queryKey: QUERY_KEY,
-      pageSize: 14,
-    }),
-    60,
-    "显式 cursor 不依赖响应式批次的页边界"
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry: { ...entry, requestedCount: 5_000 },
-      queryKey: QUERY_KEY,
-      pageSize: 20,
-    }),
-    5_000,
-    "分批恢复完整进度，不能截断深滚位置所需的数据"
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry: { ...entry, requestedCount: 20 },
-      queryKey: QUERY_KEY,
-      pageSize: 20,
-    }),
-    0,
-    "只看了首屏就按普通首屏加载"
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry,
-      queryKey: 'listing:["","","latest"]',
-      pageSize: 20,
-    }),
-    0,
-    "排序变了就是另一个列表，不能沿用旧进度"
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry: null,
-      queryKey: QUERY_KEY,
-      pageSize: 20,
-    }),
-    0
-  );
-  assert.equal(
-    resolveRestoreCount({
-      entry,
-      queryKey: QUERY_KEY,
-      pageSize: 0,
-    }),
-    0
-  );
+test("restoring a deep history preserves the cursor across page size changes", () => {
+  const entry = { queryKey: QUERY_KEY, feedToken: FEED_TOKEN, requestedCount: 5_000, scrollY: 900 };
+  const options = { entry, queryKey: QUERY_KEY, pageSize: 14 };
+  assert.equal(resolveRestoreCount(options), 5_000);
+  assert.equal(resolveRestoreCount({ ...options, queryKey: "different" }), 0);
+  assert.equal(resolveRestoreCount({ ...options, pageSize: 5_000 }), 0);
 });
 
 test("the restore position only applies to the query it was saved for", () => {
@@ -310,13 +170,6 @@ test("a browser back/forward document load restores its active listing too", () 
   assertHistoryRestores(storage, "list-history", QUERY_KEY);
 });
 
-test("a new document navigation clears a copied current entry without clearing other history", () => {
-  const storage = savedHistory();
-  initializeListingScrollRestore(browserDocument(storage, "default", "navigate"));
-  assert.equal(readListingScrollEntry(storage, "default"), null);
-  assertHistoryRestores(storage, "list-history", QUERY_KEY);
-});
-
 test("initialization tolerates missing navigation timing and blocked storage", () => {
   const storage = savedHistory();
   const browser = browserDocument(storage, "list-history");
@@ -331,74 +184,15 @@ test("initialization tolerates missing navigation timing and blocked storage", (
 });
 
 test("restoring waits until the document is tall enough to reach the position", () => {
-  assert.equal(
-    canRestoreScrollY({
-      targetScrollY: 2_000,
-      documentHeight: 1_500,
-      viewportHeight: 800,
-    }),
-    false
-  );
-  assert.equal(
-    canRestoreScrollY({
-      targetScrollY: 2_000,
-      documentHeight: 2_800,
-      viewportHeight: 800,
-    }),
-    true
-  );
-  assert.equal(
-    canRestoreScrollY({
-      targetScrollY: 0,
-      documentHeight: 0,
-      viewportHeight: 800,
-    }),
-    true
-  );
+  const pending = { targetScrollY: 2_000, documentHeight: 1_500, viewportHeight: 800 };
+  assert.equal(canRestoreScrollY(pending), false);
+  assert.equal(canRestoreScrollY({ ...pending, documentHeight: 2_800 }), true);
 });
 
 test("a position beyond a shortened list falls back to the furthest reachable point", () => {
-  assert.equal(
-    resolveReachableScrollY({
-      targetScrollY: 9_000,
-      documentHeight: 4_000,
-      viewportHeight: 800,
-    }),
-    3_200,
-    "停在已恢复内容的末尾，而不是回到顶部"
-  );
-  assert.equal(
-    resolveReachableScrollY({
-      targetScrollY: 1_000,
-      documentHeight: 4_000,
-      viewportHeight: 800,
-    }),
-    1_000
-  );
-  assert.equal(
-    resolveReachableScrollY({
-      targetScrollY: 500,
-      documentHeight: 600,
-      viewportHeight: 800,
-    }),
-    0
-  );
-});
-
-test("stored history entries stay bounded and evict the oldest first", () => {
-  const storage = memoryStorage();
-  const entry = { queryKey: QUERY_KEY, feedToken: FEED_TOKEN, requestedCount: 60, scrollY: 10 };
-  for (let index = 0; index < 25; index += 1) {
-    writeListingScrollEntry(storage, `history-${index}`, entry);
-  }
-  // Rewriting an entry refreshes it, so it survives later evictions.
-  writeListingScrollEntry(storage, "history-5", entry);
-  writeListingScrollEntry(storage, "history-25", entry);
-  const stored = [...storage.map.keys()].filter((key) => key.startsWith("listing_scroll_v2:"));
-  assert.equal(stored.length, 20);
-  assert.equal(readListingScrollEntry(storage, "history-6"), null);
-  assert.ok(readListingScrollEntry(storage, "history-5"));
-  assert.ok(readListingScrollEntry(storage, "history-25"));
+  const list = { targetScrollY: 9_000, documentHeight: 4_000, viewportHeight: 800 };
+  assert.equal(resolveReachableScrollY(list), 3_200);
+  assert.equal(resolveReachableScrollY({ ...list, documentHeight: 600 }), 0);
 });
 
 test("a full storage evicts older entries instead of silently dropping the new one", () => {

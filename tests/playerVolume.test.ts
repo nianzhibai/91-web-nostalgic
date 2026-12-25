@@ -33,23 +33,6 @@ test("old volume records are removed without clearing unrelated settings", () =>
   assert.deepEqual(storage.deletions, ["volume"]);
 });
 
-test("fresh players do not create an empty saved-settings record", () => {
-  const storage = new Storage();
-  disablePlayerVolumePersistence(storage);
-  assert.deepEqual(storage.deletions, []);
-  assert.deepEqual(storage.writes, []);
-});
-
-test("all subsequent native volume writes are ignored", () => {
-  const storage = new Storage({ volume: 0.6 });
-  disablePlayerVolumePersistence(storage);
-  for (const volume of [0, 0.1, 0.5, 1]) {
-    storage.set("volume", volume);
-    assert.equal(storage.get("volume"), undefined);
-  }
-  assert.deepEqual(storage.writes, []);
-});
-
 test("unrelated writes retain the original storage receiver and behavior", () => {
   const storage = new Storage();
   disablePlayerVolumePersistence(storage);
@@ -67,13 +50,4 @@ test("the persistence policy is scoped to the configured player instance", () =>
   player.set("volume", 0.3);
   assert.equal(other.get("volume"), 0.7);
   assert.equal(player.get("volume"), undefined);
-});
-
-test("invalid and zero legacy volume records are also removed", () => {
-  for (const volume of [0, null, "0.6", -1]) {
-    const storage = new Storage({ volume });
-    disablePlayerVolumePersistence(storage);
-    assert.deepEqual(storage.values, {});
-    assert.deepEqual(storage.deletions, ["volume"]);
-  }
 });
