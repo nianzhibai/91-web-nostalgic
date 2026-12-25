@@ -29,11 +29,20 @@
 
 - **Single Source of Truth**: Before adding or modifying any state, type, constant, config, or business rule, locate its canonical definition and reuse or derive from it. Never duplicate definitions across files.
 - **Vendored SDK**: Do not edit files in `vendor/` directly; consume the API through `src/client.ts`.
-- **Styling**: Use plain CSS and reuse design tokens from `src/styles/tokens.css` across both `dark` and `light` themes instead of hardcoding colors/spacing or introducing CSS frameworks. Keep `admin.css` lazy-loaded with `AdminLayout`.
+- **Styling**: Use plain CSS and reuse design tokens from `src/styles/tokens.css` across both `dark` and `light` themes instead of hardcoding colors/spacing or introducing CSS frameworks. Gate `:hover` rules behind `@media (hover: hover) and (pointer: fine)` and keep `admin.css` lazy-loaded with `AdminLayout`.
 - **UI Primitives**: Build interactive components (select, tooltip, popover, menu, dialog, etc.) on Base UI (`@base-ui/react`), wrapped in `src/components/`. Reuse existing wrappers; do not add other headless UI libraries.
 - **Language**: Write user-facing UI copy in Simplified Chinese; write code, comments, and commit messages in English.
 - **Minimal Diff**: Keep changes scoped to the task; avoid unrelated refactors or formatting churn.
 - **Verify Before Finishing**: Run `npm run lint` and `npm test` after code changes, and fix any issues introduced.
+
+# Testing Conventions
+
+Proof of a fix is not automatically a permanent test—verify changes with targeted runs, browser checks, or temporary repros, and delete temporary tests before finishing unless they clear the keep bar below. **Zero new tests is valid and expected** for small fixes, styling/layout/copy tweaks, and behavior already guarded by types or existing suites.
+
+- **Keep Bar (both required)**: Add or extend a permanent test only when (1) `tsc --noEmit` and existing tests would miss a realistic regression, **and** (2) it guards a high-consequence invariant (auth/session/share/referrer boundaries, persistence/URL/scroll sync, async races/cancellation, config YAML/diff integrity, build/preview/PWA contracts) or a core playback, shorts, feed, or admin state/mutation workflow regression.
+- **One Layer Only**: Test a behavior once at the lowest layer where it can fail. Exercise pure logic by importing functions directly; render via `tests/helpers/dom.ts` (`render`, `fireEvent`, `act`) only when the behavior depends on React state, DOM/ARIA interaction, or boundary effects (`fetch`, storage, history)—never repeat pure-logic permutations through full page renders, and assert with semantic queries (roles, labels, text, ARIA state) rather than `renderToStaticMarkup` HTML regexes.
+- **Hard Exclusions**: Never add permanent tests for source-text or CSS regex/substring checks (`fs` reads of `.ts`, `.tsx`, `.css`, or `node_modules/@91/client`, except non-code artifacts like `index.html`/`public/manifest.webmanifest`/build outputs and repo-wide invariants like PostCSS `:hover` gating or theme token parity), tombstone `assert.doesNotMatch` checks, visual styling/layout/icons/animations/static UI copy (verify in the browser), trivial wrappers or vendored `@91/client` pass-throughs, internal hooks (`useRef`, `useMemo`, `memo`), exact markup structure, or guarantees already enforced by `tsc --noEmit` or React.
+- **Keep Cases and Files Tight**: Extend existing feature-scoped test files instead of creating task-scoped files (e.g. `*_fix.test.ts`). Reuse shared helpers (`tests/helpers/dom.ts`) and trim redundant setup, mocks, or permutations rather than bloating tests around a small change.
 
 # Git Commit Conventions
 
