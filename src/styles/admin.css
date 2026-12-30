@@ -4844,6 +4844,17 @@ body.admin-mobile-nav-open {
   gap: 6px;
 }
 
+.admin-merged-filters__select-wrap,
+.admin-merged-filters__source-wrap {
+  width: auto;
+  min-width: 140px;
+}
+
+.admin-merged-filters__select-wrap .select-trigger,
+.admin-merged-filters__source-wrap .select-trigger {
+  width: 100%;
+}
+
 .admin-merged-filter-pill {
   min-height: 30px;
   padding: 0 12px;
@@ -4901,10 +4912,62 @@ body.admin-mobile-nav-open {
   color: var(--text-muted);
 }
 
+.admin-merged-filecell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-merged-filename {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-strong);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-merged-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.admin-merged-source-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-merged-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 @media (min-width: 769px) {
+  .admin-merged-table th:first-child,
   .admin-merged-table td[data-label="文件名"] {
-    width: 48%;
+    width: 100%;
     max-width: 0;
+  }
+
+  .admin-merged-table th:not(:first-child),
+  .admin-merged-table td:not([data-label="文件名"]) {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .admin-merged-table .admin-merged-source-name {
+    max-width: 180px;
   }
 }
 
@@ -5432,6 +5495,127 @@ body.admin-mobile-nav-open {
     min-height: 32px;
     padding: 6px 10px;
     white-space: nowrap;
+  }
+
+  .admin-merged-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  .admin-merged-filters__select-wrap,
+  .admin-merged-filters__source-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) tbody {
+    gap: 10px;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) tr {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0;
+    padding: 14px;
+    border-color: var(--border-default);
+    border-radius: var(--radius-md);
+  }
+
+  .admin-merged-table:not(.admin-drives-table) td::before {
+    content: none;
+    display: none;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__file {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin-bottom: 10px;
+  }
+
+  .admin-merged-filecell {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .admin-merged-filename {
+    width: 100%;
+    color: var(--text-strong);
+    font-size: var(--font-base);
+    font-weight: var(--weight-semibold);
+    line-height: 1.45;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .admin-merged-badges {
+    flex-wrap: wrap;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__meta {
+    grid-row: 2;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__source {
+    grid-column: 1;
+    padding-inline-end: 10px;
+    overflow: hidden;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__size {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__time {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__time::before {
+    content: "·";
+    display: inline;
+    margin-inline: 6px;
+    color: var(--text-disabled);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+  }
+
+  .admin-merged-table:not(.admin-drives-table) .admin-merged-table__actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: block;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .admin-merged-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .admin-merged-actions > a,
+  .admin-merged-actions > button:not(.admin-video-action-icon-button) {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 
 }

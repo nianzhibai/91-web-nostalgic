@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "react-router";
 import { RefreshCw, Trash2 } from "lucide-react";
+import { MOBILE_NAV_QUERY, useMediaQuery } from "@/lib/responsive";
 import * as api from "./api";
 import { useToast } from "@/components/ToastContext";
 import { Select } from "@/components/Select";
@@ -97,6 +98,7 @@ export function MergedVideosTab({
   setPage: PageSetter;
 }) {
   const routeActive = useAdminRouteActive();
+  const compact = useMediaQuery(MOBILE_NAV_QUERY);
   const { show } = useToast();
   const [driveId, setDriveId] = useState("");
   const [sourceState, setSourceState] = useState<SourceStateFilter>("");
@@ -186,26 +188,40 @@ export function MergedVideosTab({
       />
 
       <div className="admin-page__actions admin-merged-filters">
-        <div className="admin-merged-filters__group" role="group" aria-label="源文件状态筛选">
-          {SOURCE_STATE_OPTIONS.map((option) => (
-            <button
-              key={option.value || "all"}
-              type="button"
-              className={`admin-merged-filter-pill${sourceState === option.value ? " is-active" : ""}`}
-              aria-pressed={sourceState === option.value}
-              onClick={() => handleStateChange(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
+        {compact ? (
+          <div className="admin-merged-filters__select-wrap">
+            <Select
+              size="sm"
+              aria-label="按源文件状态筛选"
+              value={sourceState}
+              onValueChange={(next) => handleStateChange(next as SourceStateFilter)}
+              options={SOURCE_STATE_OPTIONS}
+            />
+          </div>
+        ) : (
+          <div className="admin-merged-filters__group" role="group" aria-label="源文件状态筛选">
+            {SOURCE_STATE_OPTIONS.map((option) => (
+              <button
+                key={option.value || "all"}
+                type="button"
+                className={`admin-merged-filter-pill${sourceState === option.value ? " is-active" : ""}`}
+                aria-pressed={sourceState === option.value}
+                onClick={() => handleStateChange(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="admin-merged-filters__source-wrap">
+          <Select
+            size="sm"
+            aria-label="按来源盘筛选已合并视频"
+            value={driveId}
+            onValueChange={handleDriveChange}
+            options={sourceOptions}
+          />
         </div>
-        <Select
-          size="sm"
-          aria-label="按来源盘筛选已合并视频"
-          value={driveId}
-          onValueChange={handleDriveChange}
-          options={sourceOptions}
-        />
       </div>
 
       {showInitialLoading ? null : loadError ? (
@@ -245,38 +261,40 @@ export function MergedVideosTab({
                 const canDeleteSource = item.sourceState === "recorded" && !item.sharedSource;
                 return (
                   <tr key={item.videoId}>
-                    <td data-label="文件名">
-                      <div className="admin-blacklist-filecell">
+                    <td className="admin-merged-table__file" data-label="文件名">
+                      <div className="admin-merged-filecell">
                         <Tooltip label={item.fileName || item.videoId} overflowOnly>
-                          <span className="admin-blacklist-filename">
+                          <span className="admin-merged-filename">
                             {item.fileName || <span className="admin-text-faint">（无文件名）</span>}
                           </span>
                         </Tooltip>
-                        <span
-                          className={`admin-merged-state-pill is-${item.sourceState}${item.sharedSource ? " is-shared" : ""}`}
-                        >
-                          {sourceStateLabel(item)}
-                        </span>
-                        <span className="admin-merged-reason-pill">
-                          {mergeReasonLabel(item.mergeReason)}
-                        </span>
+                        <div className="admin-merged-badges">
+                          <span
+                            className={`admin-merged-state-pill is-${item.sourceState}${item.sharedSource ? " is-shared" : ""}`}
+                          >
+                            {sourceStateLabel(item)}
+                          </span>
+                          <span className="admin-merged-reason-pill">
+                            {mergeReasonLabel(item.mergeReason)}
+                          </span>
+                        </div>
                       </div>
                     </td>
-                    <td data-label="来源" className="admin-mono-cell admin-blacklist-source-cell">
+                    <td data-label="来源" className="admin-mono-cell admin-merged-table__meta admin-merged-table__source">
                       <Tooltip label={sourceName} overflowOnly>
-                        <span className="admin-blacklist-source-name">
+                        <span className="admin-merged-source-name">
                           {sourceName}
                         </span>
                       </Tooltip>
                     </td>
-                    <td data-label="大小" className="admin-mono-cell">
+                    <td data-label="大小" className="admin-mono-cell admin-merged-table__meta admin-merged-table__size">
                       {item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : "—"}
                     </td>
-                    <td data-label="合并时间" className="admin-mono-cell">
+                    <td data-label="合并时间" className="admin-mono-cell admin-merged-table__meta admin-merged-table__time">
                       {formatMergedAt(item.mergedAt)}
                     </td>
-                    <td className="is-actions" data-label="操作">
-                      <div className="admin-blacklist-actions">
+                    <td className="is-actions admin-merged-table__actions" data-label="操作">
+                      <div className="admin-merged-actions">
                         <Link
                           className="admin-btn"
                           to={`/video/${encodeURIComponent(item.canonicalVideoId)}`}
