@@ -103,9 +103,11 @@ export function MobileVideoCollection({ videoId, collection }: Props) {
     { includePreview: true }
   );
   const [ascending, setAscending] = useState(true);
+  const [closePressed, setClosePressed] = useState(false);
   const titleId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const closePressTimerRef = useRef<number | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const currentItemRef = useRef<HTMLLIElement | null>(null);
@@ -162,6 +164,22 @@ export function MobileVideoCollection({ videoId, collection }: Props) {
     const loaded = data?.items ?? [];
     return ascending ? loaded : [...loaded].reverse();
   }, [ascending, data]);
+
+  useEffect(() => {
+    if (open) return;
+    setClosePressed(false);
+    if (closePressTimerRef.current !== null) {
+      window.clearTimeout(closePressTimerRef.current);
+      closePressTimerRef.current = null;
+    }
+  }, [open]);
+
+  useEffect(() => () => {
+    if (closePressTimerRef.current !== null) {
+      window.clearTimeout(closePressTimerRef.current);
+      closePressTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -534,10 +552,34 @@ export function MobileVideoCollection({ videoId, collection }: Props) {
                   ref={closeRef}
                   type="button"
                   className="vd-collection-sheet__close"
+                  data-pressed={closePressed || undefined}
+                  onPointerDown={(event) => {
+                    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
+                      return;
+                    }
+                    if (closePressTimerRef.current !== null) {
+                      window.clearTimeout(closePressTimerRef.current);
+                      closePressTimerRef.current = null;
+                    }
+                    setClosePressed(true);
+                  }}
+                  onPointerUp={() => {
+                    if (closePressTimerRef.current !== null) {
+                      window.clearTimeout(closePressTimerRef.current);
+                    }
+                    closePressTimerRef.current = window.setTimeout(() => {
+                      closePressTimerRef.current = null;
+                      if (!closePendingRef.current) setClosePressed(false);
+                    }, 160);
+                  }}
+                  onPointerCancel={() => setClosePressed(false)}
+                  onPointerLeave={() => {
+                    if (!closePendingRef.current) setClosePressed(false);
+                  }}
                   onClick={() => closeSheet()}
                   aria-label="关闭合集"
                 >
-                  <X size={18} strokeWidth={2} />
+                  <X size={22} strokeWidth={2} aria-hidden="true" />
                 </button>
               </header>
               <div className="vd-collection-sheet__toolbar">
