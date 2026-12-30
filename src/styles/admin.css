@@ -2019,6 +2019,13 @@ body.admin-mobile-nav-open {
   background: var(--bg-elevated);
 }
 
+.admin-discard-prompt {
+  align-self: center;
+  margin-inline-end: auto;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
 .admin-modal--confirm,
 .admin-modal--delete-confirm {
   background: var(--bg-surface);
@@ -2372,11 +2379,11 @@ body.admin-mobile-nav-open {
 .admin-modal--drive-form .admin-modal__header,
 .admin-modal--drive-form .admin-modal__footer {
   flex-shrink: 0;
-  border: 0;
   background: transparent;
 }
 
 .admin-modal--drive-form .admin-modal__header {
+  border: 0;
   padding: 24px 24px 16px;
   font-size: var(--font-xl);
   letter-spacing: -0.02em;
@@ -2403,7 +2410,8 @@ body.admin-mobile-nav-open {
 
 .admin-modal--drive-form .admin-modal__footer {
   gap: var(--space-2);
-  padding: 0 24px 24px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .admin-modal--drive-form .admin-modal__footer .admin-btn {
@@ -2651,7 +2659,7 @@ body.admin-mobile-nav-open {
   }
 
   .admin-modal--drive-form .admin-modal__footer {
-    padding: 0 20px 20px;
+    padding: 14px 20px 18px;
   }
 
   .admin-modal--drive-form .admin-drive-type-card {
@@ -3794,6 +3802,10 @@ body.admin-mobile-nav-open {
 
   .admin-modal__footer {
     flex-wrap: wrap;
+  }
+
+  .admin-discard-prompt {
+    flex-basis: 100%;
   }
 
   .admin-modal__footer .admin-btn {
