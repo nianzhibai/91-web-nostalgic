@@ -62,7 +62,7 @@ html[data-theme="light"][data-display-mode="standalone"] .main-nav::before {
 
   .main-nav__logo:hover .main-nav__logo-mark {
     transform: rotate(3deg) scale(1.04);
-    box-shadow: 0 6px 20px var(--accent-glow);
+    box-shadow: var(--shadow-md);
   }
 }
 
