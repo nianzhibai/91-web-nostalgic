@@ -3,7 +3,6 @@ import { Check, Link2, Loader2, Trash2 } from "lucide-react";
 import * as api from "../api";
 import { StatusCard } from "./StatusCard";
 import { useAdminRouteActive } from "../AdminRouteCache";
-import { ConfirmModal } from "../ConfirmModal";
 import { Modal } from "../Modal";
 import { useAdminResource } from "../useAdminResource";
 import { useToast } from "@/components/ToastContext";
@@ -211,6 +210,11 @@ function CookiesDialog({
   const [busy, setBusy] = useState<"" | "read" | "save" | "delete">("");
   const [error, setError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (pendingDelete) cancelDelete.current?.focus();
+  }, [pendingDelete]);
 
   function resetForm() {
     setDomain("");
@@ -258,12 +262,13 @@ function CookiesDialog({
 
   async function confirmDelete() {
     if (!pendingDelete) return;
+    const target = pendingDelete;
     setBusy("delete");
     setError("");
     try {
-      await api.deleteYTDLPCookie(pendingDelete);
-      onDeleted(pendingDelete);
+      await api.deleteYTDLPCookie(target);
       setPendingDelete(null);
+      onDeleted(target);
     } catch (err) {
       setError(errorMessage(err, "删除失败"));
     } finally {
@@ -286,7 +291,7 @@ function CookiesDialog({
         title={showForm ? "添加 Cookies" : "Cookies"}
         className="tg-cookie-dialog"
         onClose={() => { if (!busy) onClose(); }}
-        error={pendingDelete ? "" : error}
+        error={error}
         footer={showForm ? (
           <>
             <button
@@ -316,8 +321,21 @@ function CookiesDialog({
           </>
         ) : (
           <>
-            <button type="button" className="admin-btn" onClick={onClose}>关闭</button>
-            <button type="button" className="admin-btn is-primary" onClick={() => setAdding(true)}>添加</button>
+            <button type="button" className="admin-btn" disabled={!!busy} onClick={onClose}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="admin-btn is-primary"
+              disabled={!!busy}
+              onClick={() => {
+                setPendingDelete(null);
+                setError("");
+                setAdding(true);
+              }}
+            >
+              添加
+            </button>
           </>
         )}
       >
@@ -350,38 +368,42 @@ function CookiesDialog({
           </div>
         ) : (
           <ul className="tg-cookie-list">
-            {cookies.map((entry) => (
-              <li key={entry.domain}>
-                <strong title={entry.domain}>{entry.domain}</strong>
-                <time dateTime={entry.updatedAt}>{new Date(entry.updatedAt).toLocaleDateString()}</time>
-                <button
-                  type="button"
-                  className="admin-btn"
-                  aria-label={`删除 ${entry.domain}`}
-                  onClick={() => setPendingDelete(entry.domain)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
+            {cookies.map((entry) => {
+              const confirming = pendingDelete === entry.domain;
+              return (
+                <li key={entry.domain} className={confirming ? "is-confirming" : undefined}>
+                  <strong title={entry.domain}>{entry.domain}</strong>
+                  {confirming ? (
+                    <button
+                      type="button"
+                      className="admin-btn is-danger"
+                      disabled={!!busy}
+                      onClick={() => void confirmDelete()}
+                    >
+                      {busy === "delete" ? "删除中…" : "确认删除"}
+                    </button>
+                  ) : (
+                    <time dateTime={entry.updatedAt}>{new Date(entry.updatedAt).toLocaleDateString()}</time>
+                  )}
+                  <button
+                    ref={confirming ? cancelDelete : undefined}
+                    type="button"
+                    className="admin-btn"
+                    aria-label={confirming ? undefined : `删除 ${entry.domain}`}
+                    disabled={!!busy}
+                    onClick={() => {
+                      setError("");
+                      setPendingDelete(confirming ? null : entry.domain);
+                    }}
+                  >
+                    {confirming ? "取消" : <Trash2 size={14} aria-hidden="true" />}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Modal>
-      <ConfirmModal
-        open={pendingDelete !== null}
-        title="删除 Cookies"
-        message={`删除 ${pendingDelete ?? ""} 的 Cookies？`}
-        confirmText="删除"
-        hideIcon
-        danger
-        loading={busy === "delete"}
-        error={error}
-        onCancel={() => {
-          setPendingDelete(null);
-          setError("");
-        }}
-        onConfirm={() => void confirmDelete()}
-      />
     </>
   );
 }

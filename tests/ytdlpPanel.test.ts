@@ -155,3 +155,40 @@ test("YTDLPPanel clears a stale update button once status already matches the ta
   });
   assert.ok(view.getByRole("button", { name: "检查更新" }));
 });
+
+test("YTDLPPanel cookies dialog confirms deletion inline without a nested modal", async (t) => {
+  let cookies = [{ domain: "youtube.com", updatedAt: "2026-06-01T00:00:00Z" }];
+  let deletedDomain = "";
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/ytdlp/status")) {
+      return Response.json(ytdlpStatus({ cookies }));
+    }
+    if (url.endsWith("/ytdlp/cookies/youtube.com") && init?.method === "DELETE") {
+      deletedDomain = "youtube.com";
+      cookies = [];
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  const view = await mountYTDLPPanel();
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "1 个站点" }));
+  });
+
+  const dialog = within(view.getByRole("dialog", { name: "Cookies" }));
+  fireEvent.click(dialog.getByRole("button", { name: "删除 youtube.com" }));
+  assert.equal(view.getAllByRole("dialog").length, 1);
+  assert.equal(document.activeElement, dialog.getByRole("button", { name: "取消" }));
+
+  fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+  assert.equal(deletedDomain, "");
+
+  fireEvent.click(dialog.getByRole("button", { name: "删除 youtube.com" }));
+  await act(async () => {
+    fireEvent.click(dialog.getByRole("button", { name: "确认删除" }));
+  });
+  assert.equal(deletedDomain, "youtube.com");
+  assert.ok(view.getByRole("button", { name: "添加" }));
+});
