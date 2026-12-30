@@ -15,8 +15,8 @@ const DRIVE_LIST_SKELETON_COUNT = 6;
 const DRIVE_GENERATION_SECTIONS = [
   { label: "扫盘", showCounts: false },
   { label: "封面", showCounts: true },
-  { label: "预览视频", showCounts: true },
-  { label: "视频指纹", showCounts: true },
+  { label: "预览", showCounts: true },
+  { label: "指纹", showCounts: true },
 ];
 const EMPTY_VALUE = "\u00a0";
 
@@ -154,7 +154,7 @@ export function DriveDetailLoading({ driveId, onBack }: { driveId: string; onBac
               </div>
             </header>
             <div className="admin-local-storage-metrics">
-              {["封面", "预览视频", "合计"].map((label) => (
+              {["封面", "预览", "合计"].map((label) => (
                 <div key={label} className="admin-local-storage-metric">
                   <span>{label}</span>
                   <strong>{EMPTY_VALUE}</strong>

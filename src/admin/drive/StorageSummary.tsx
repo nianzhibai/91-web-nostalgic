@@ -10,7 +10,7 @@ export function StorageSummary({
 }) {
   const metrics = [
     { label: "封面占用", value: storage ? formatBytes(storage.thumbnailBytes) : "" },
-    { label: "预览视频占用", value: storage ? formatBytes(storage.teaserBytes) : "" },
+    { label: "预览占用", value: storage ? formatBytes(storage.teaserBytes) : "" },
     { label: "本地媒体合计", value: storage ? formatBytes(storage.totalBytes) : "" },
     { label: "磁盘可用", value: storage ? formatBytes(storage.availableBytes) : "" },
   ];

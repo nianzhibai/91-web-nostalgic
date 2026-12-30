@@ -578,7 +578,7 @@ export function DrivesPage() {
                   <strong>{driveStorage ? formatBytes(driveStorage.thumbnailBytes) : "—"}</strong>
                 </div>
                 <div className="admin-local-storage-metric">
-                  <span>预览视频</span>
+                  <span>预览</span>
                   <strong>{driveStorage ? formatBytes(driveStorage.teaserBytes) : "—"}</strong>
                 </div>
                 <div className="admin-local-storage-metric">
