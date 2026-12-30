@@ -40,10 +40,6 @@
   padding-bottom: var(--space-9);
 }
 
-.vd-ambient {
-  display: none;
-}
-
 /* ---------- Layout ---------- */
 .vd-layout {
   display: grid;

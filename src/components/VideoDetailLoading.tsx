@@ -5,7 +5,6 @@ export function VideoDetailLoading({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
     <AppShell mobileAutoHideNav>
       <div className="vd-page">
-        <div className="vd-ambient" aria-hidden="true" />
         <div className="container vd-page__inner">
           <div
             className="vd-layout vd-skeleton"

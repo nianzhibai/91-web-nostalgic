@@ -615,17 +615,6 @@ export default function VideoDetailPage({
   return (
     <AppShell mobileAutoHideNav>
       <div className="vd-page">
-        {/* Ambient 背景层：用海报作模糊底色，叠加渐变过渡到页面背景 */}
-        <div
-          className="vd-ambient"
-          aria-hidden="true"
-          style={{
-            backgroundImage: detail.poster
-              ? `url(${detail.poster})`
-              : undefined,
-          }}
-        />
-
         <div className="container vd-page__inner">
           <div className="vd-layout">
             <div className="vd-main">
