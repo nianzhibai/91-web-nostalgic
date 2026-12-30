@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "react-router";
-import { ExternalLink, Image, RefreshCw } from "lucide-react";
+import { Image, RefreshCw } from "lucide-react";
 import * as api from "./api";
 import { useToast } from "@/components/ToastContext";
 import { ConfirmModal } from "./ConfirmModal";
@@ -192,13 +192,15 @@ export function DuplicateReviewsTab({
                       <span className={`admin-review-verdict is-${evidence.verdict}`}>
                         {verdictLabel(evidence.verdict)}
                       </span>
-                      <span>
-                        窗口 {evidence.matchedWindows}/{evidence.windows}
-                      </span>
-                      <span>
-                        帧 {evidence.matchedFrames}/{evidence.frames}
-                      </span>
-                      <span>距离中位数 {evidence.medianDistance}</span>
+                      <Tooltip label={`窗口 ${evidence.matchedWindows}/${evidence.windows} · 帧 ${evidence.matchedFrames}/${evidence.frames} · 距离中位数 ${evidence.medianDistance}`}>
+                        <span>
+                          {evidence.frames > 0
+                            ? `抽样画面匹配 ${Math.round(100 * evidence.matchedFrames / evidence.frames)}%`
+                            : evidence.windows > 0
+                              ? `匹配片段 ${evidence.matchedWindows}/${evidence.windows}`
+                              : "暂无匹配数据"}
+                        </span>
+                      </Tooltip>
                       {evidence.static && (
                         <span className="admin-review-static-pill">静态画面</span>
                       )}
@@ -290,7 +292,13 @@ function ReviewVideoSide({
 }) {
   return (
     <div className="admin-review-side">
-      <div className="admin-review-side__main">
+      <Link
+        className="admin-review-side__main"
+        to={`/video/${encodeURIComponent(video.id)}`}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`在新标签页打开「${video.title}」播放页`}
+      >
         <div className="admin-review-side__thumb" aria-hidden="true">
           {video.thumbnailUrl ? (
             <img src={video.thumbnailUrl} alt="" loading="lazy" decoding="async" />
@@ -301,24 +309,11 @@ function ReviewVideoSide({
           )}
         </div>
         <div className="admin-review-side__body">
-          <div className="admin-review-side__title-row">
-            <Tooltip label={video.title} overflowOnly>
-              <strong className="admin-review-side__title">
-                {video.title}
-              </strong>
-            </Tooltip>
-            <Tooltip label="打开播放页对比">
-              <Link
-                className="admin-review-side__play"
-                to={`/video/${encodeURIComponent(video.id)}`}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`打开「${video.title}」播放页`}
-              >
-                <ExternalLink size={14} aria-hidden="true" />
-              </Link>
-            </Tooltip>
-          </div>
+          <Tooltip label={video.title} overflowOnly>
+            <strong className="admin-review-side__title">
+              {video.title}
+            </strong>
+          </Tooltip>
           <Tooltip label={video.fileName} overflowOnly>
             <div className="admin-review-side__filename">
               {video.fileName}
@@ -331,7 +326,7 @@ function ReviewVideoSide({
             {video.ext && <span>{video.ext.replace(/^\./, "").toUpperCase()}</span>}
           </div>
         </div>
-      </div>
+      </Link>
       <div className="admin-review-side__actions">
         <button
           type="button"
@@ -339,7 +334,7 @@ function ReviewVideoSide({
           disabled={disabled}
           onClick={onKeep}
         >
-          保留此视频并合并另一项
+          保留此项
         </button>
       </div>
     </div>

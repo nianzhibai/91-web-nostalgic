@@ -4996,16 +4996,13 @@ body.admin-mobile-nav-open {
 
 .admin-review-side__main {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  grid-template-columns: min(38%, 120px) minmax(0, 1fr);
   gap: var(--space-3);
   align-items: start;
   min-width: 0;
-}
-
-@media (max-width: 480px) {
-  .admin-review-side__main {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .admin-review-side__thumb {
@@ -5029,14 +5026,6 @@ body.admin-mobile-nav-open {
   min-width: 0;
 }
 
-.admin-review-side__title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
 .admin-review-side__title {
   color: var(--text-strong);
   font-size: var(--font-sm);
@@ -5045,21 +5034,14 @@ body.admin-mobile-nav-open {
   overflow-wrap: anywhere;
 }
 
-.admin-review-side__play {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
+.admin-review-side__main:focus-visible {
+  outline: 2px solid var(--border-accent);
+  outline-offset: var(--space-1);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .admin-review-side__play:hover {
-    color: var(--text-strong);
-    background: var(--bg-surface);
+  .admin-review-side__main:hover .admin-review-side__title {
+    text-decoration: underline;
   }
 }
 
