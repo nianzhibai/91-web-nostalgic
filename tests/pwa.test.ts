@@ -1,8 +1,25 @@
 import "./helpers/dom";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { bindVideoMediaSession } from "../src/lib/mediaSession";
 import { bindPlaybackWakeLock } from "../src/lib/wakeLock";
+
+test("manifest omits orientation so Android respects system rotation lock", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"),
+  ) as {
+    id: string;
+    display: string;
+    display_override?: string[];
+    orientation?: string;
+  };
+
+  assert.equal(manifest.id, "/");
+  assert.equal(manifest.display, "standalone");
+  assert.deepEqual(manifest.display_override, ["standalone", "minimal-ui"]);
+  assert.equal(manifest.orientation, undefined);
+});
 
 test("bindVideoMediaSession syncs metadata, handlers and cleans up on dispose", (t) => {
   const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
